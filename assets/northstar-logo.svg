@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="northstar-logo-title">
+  <title id="northstar-logo-title">Northstar School logo</title>
+  <g id="symbol">
+    <path fill="#0369A1" d="M168 32 A104 104 0 1 1 88 32 L98 56 A78 78 0 1 0 158 56 Z"/>
+    <path fill="#EAB308" fill-rule="evenodd" d="M128 12 L152 104 L224 128 L152 152 L128 212 L104 152 L32 128 L104 104 Z M128 112 A16 16 0 1 0 128 144 A16 16 0 1 0 128 112 Z"/>
+  </g>
+</svg>
