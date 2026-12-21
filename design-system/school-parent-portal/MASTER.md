@@ -3,31 +3,30 @@
 ## Recommendation
 
 **Product:** SEDNA portal for parents, teachers, and school administration  
-**Character:** calm, dependable, structured  
-**World:** notebook paper, sky-lit classrooms, and crisp printed school records (`#EDF3F8` cloudy-white canvas, `#FFFFFF` cards, `#102A43` ink, `#0369A1` sky-blue primary, `#EAB308` / `#FEF9C3` school yellow-gold accents, `#C2410C` amber-red for urgent alerts)  
-**Brand mark:** official SEDNA crest (`assets/school-crest.png`, copied from `Untitled design (1).png`) used as the portal logo, favicon, logo-only left-panel login emblem, and subtle multiplied canvas watermark (`min(540px, 68vh)`, `opacity: 0.055`, circular radial feather mask)  
-**Signature:** concave canvas cutout gliding seamlessly along the desktop sidebar and mobile bottom navbar (with a subtle school-gold active accent) + real-data academic progress charts and `tabular-nums` figures everywhere.
+**Character:** institutional, warm, exact  
+**World:** cool ledger paper, scholarly navy seal, heritage gold calligraphy, and academic crimson ribbon (`#F5F7FA` cool paper canvas, `#FFFFFF` solid cards, `#0F172A` ink, `#1E3A5F` scholarly navy primary, `#D97706` / `#FEF3C7` heritage gold accents, `#B91C1C` academic crimson alerts)  
+**Brand mark:** official SEDNA crest (`assets/school-crest.png`, copied from `Untitled design (1).png`) used framelessly as the portal logo, favicon, logo-only left-panel login emblem on `#162D4C` deep navy, and subtle multiplied canvas watermark (`min(540px, 68vh)`, `opacity: 0.055`, circular radial feather mask)  
+**Signature:** concave canvas cutout gliding seamlessly along the desktop sidebar and mobile bottom navbar (with a subtle heritage-gold active accent) + real-data academic progress charts and `tabular-nums` figures everywhere.
 
-## Palette
+## Palette (Light-Only — Scholarly Navy & Heritage Gold)
 
-| Token | Light | Dark | Use |
-|---|---|---|---|
-| Primary | `#0369A1` | `#38BDF8` | Main actions, active navigation |
-| On primary | `#FFFFFF` | `#082F49` | Primary-action text |
-| Secondary | `#38BDF8` | `#0284C7` | Supporting highlights |
-| School yellow / gold | `#EAB308` / `#FEF9C3` (`#854D0E` ink) | `#FACC15` / `#3A2F0B` (`#FEF08A` ink) | Brand Polaris star, academic term badge, honors/merit badges, active rail indicator |
-| Accent / amber-red | `#C2410C` | `#FDBA74` | Attention and due-soon indicators |
-| Background | `#EDF3F8` | `#0C2233` | Page canvas |
-| Foreground | `#102A43` | `#F8FAFC` | Main text |
-| Surface | `#FFFFFF` | `#111827` | Cards, forms and tables |
-| Muted surface | `#E9F1F7` | `#1E293B` | Secondary content |
-| Muted text | `#475569` | `#CBD5E1` | Supporting text |
-| Border | `#E2E8F0` | `#334155` | Dividers and control outlines |
-| Success | `#166534` | `#86EFAC` | Paid/present states, always paired with text |
-| Danger | `#B91C1C` | `#FCA5A5` | Absent/error states, always paired with text |
-| Focus | `#075985` | `#FBBF24` | Visible keyboard focus |
+| Token | Value | Use |
+|---|---|---|
+| Primary (Scholarly Navy) | `#1E3A5F` (hover `#152C4A`) | Main actions, active navigation, links, focus ring (`11.4:1` on white) |
+| On primary | `#FFFFFF` | Primary-action text |
+| Primary soft / tint / border | `#E8EEF6` / `#F1F5FA` / `#C5D4E8` | Active rail pill, unread rows, selected cards |
+| Secondary | `#3B6EA5` | Supporting chart series fills |
+| Heritage gold | `#D97706` / `#FEF3C7` (`#92400E` ink, `#FCD34D` border) | Term pill, honors badges, event calendar header, active rail accent |
+| Academic crimson (Accent) | `#B91C1C` (`#FEF2F2` wash) | Unpaid balance indicator and attention cues |
+| Background | `#F5F7FA` | Cool paper page canvas |
+| Foreground / Secondary / Muted | `#0F172A` / `#334155` / `#475569` | Text hierarchy (`>= 7.5:1` on white) |
+| Surface / Muted surface | `#FFFFFF` / `#F1F5F9` | Solid cards, forms, tables, and subtle fills |
+| Border | `#E2E8F0` | Quiet hairline dividers and card borders |
+| Success | `#166534` (`#DCFCE7` surface) | Paid/present states, always paired with text |
+| Danger | `#991B1B` (`#FEE2E2` surface) | Absent/unpaid/error states, always paired with text |
+| Login emblem stage | `#162D4C` | Deep institutional navy backdrop for the frameless SEDNA crest |
 
-Use the deep foreground for text on light surfaces and the on-primary token for primary controls. Do not rely on color alone for status, and keep low-contrast borders decorative rather than meaningful. Theme changes must preserve readable text and focus indicators.
+Use the deep foreground for text on light surfaces and the on-primary token for primary controls. Do not rely on color alone for status, and keep low-contrast borders decorative rather than meaningful.
 
 ## Typography
 
@@ -67,7 +66,7 @@ Sentence case everywhere (no uppercase tracked eyebrows or table headers). Use `
 - Keep filter and navigation controls wrapping at narrow widths. Breakpoints: `375px`, `768px`, `1024px`, `1440px`.
 - At widths up to `375px`, use a single-column KPI layout so figures, labels, and actions remain comfortably readable.
 - On narrow screens, tables scroll horizontally within labeled regions; never make the page itself overflow horizontally.
-- Light-only theme (sky blue, cloudy white, school yellow-gold, amber-red); never infer role from shared storage.
+- Light-only theme (Scholarly Navy `#1E3A5F`, Cool Paper `#F5F7FA`, Heritage Gold `#D97706`/`#FEF3C7`, Academic Crimson `#B91C1C`); never infer role from shared storage.
 
 ## Staff workspace
 

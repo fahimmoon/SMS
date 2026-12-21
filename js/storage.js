@@ -107,6 +107,67 @@
       data.schemaVersion = 5;
       changed = true;
     }
+    if (Number(data.schemaVersion || 1) < 6) {
+      var v6Starter = window.PortalData.createStarterData();
+      if (!Array.isArray(data.users) || !data.users.length) {
+        data.users = copy(v6Starter.users);
+        changed = true;
+      }
+      if (!Array.isArray(data.parents) || !data.parents.length) {
+        data.parents = copy(v6Starter.parents);
+        if (data.parent && data.parent.email && data.parents[0]) {
+          data.parents[0].name = data.parent.name || data.parents[0].name;
+          data.parents[0].email = data.parent.email === "ayesha.khan@northstar.edu" || data.parent.email === "parent@school.demo" ? "ayesha.khan@sedna.edu" : data.parent.email;
+        }
+        changed = true;
+      }
+      if (!Array.isArray(data.teachers) || !data.teachers.length) {
+        data.teachers = copy(v6Starter.teachers);
+        changed = true;
+      }
+      if (!Array.isArray(data.parentStudents) || !data.parentStudents.length) {
+        data.parentStudents = (data.children || []).map(function (student) {
+          var starterLink = v6Starter.parentStudents.find(function (row) { return row.studentId === student.id; });
+          var pid = starterLink ? starterLink.parentId : (student.parentId || "parent-1");
+          student.parentId = pid;
+          return { parentId: pid, studentId: student.id, relationship: starterLink ? starterLink.relationship : "Guardian" };
+        });
+        changed = true;
+      }
+      (data.children || []).forEach(function (student) {
+        if (!student.dateOfBirth) {
+          var sMatch = v6Starter.children.find(function (row) { return row.id === student.id; });
+          student.dateOfBirth = sMatch ? sMatch.dateOfBirth : "2015-01-01";
+        }
+      });
+      (data.classes || []).forEach(function (clazz) {
+        var cMatch = v6Starter.classes.find(function (row) { return row.id === clazz.id; });
+        if (!clazz.className) clazz.className = cMatch ? cMatch.className : "Grade 6";
+        if (!clazz.section) clazz.section = cMatch ? cMatch.section : "A";
+        if (!clazz.academicYear) clazz.academicYear = cMatch ? cMatch.academicYear : "2026-2027";
+        if (!clazz.teacherId) {
+          var tMatch = (data.teachers || []).find(function (t) { return t.name === clazz.teacher; });
+          clazz.teacherId = tMatch ? tMatch.id : (cMatch ? cMatch.teacherId : "");
+        }
+      });
+      (data.homework || []).forEach(function (hw) {
+        if (hw.description == null) {
+          var hMatch = v6Starter.homework.find(function (row) { return row.id === hw.id; });
+          hw.description = hMatch ? hMatch.description : "";
+        }
+      });
+      var todayKey = dateOffset(0);
+      (data.billing || []).forEach(function (bill) {
+        var due = window.PortalData.feeDue(bill);
+        var paid = window.PortalData.feePaid(bill);
+        bill.amount = due;
+        bill.amountDue = due;
+        bill.amountPaid = paid;
+        bill.status = window.PortalData.computeFeeStatus(bill, todayKey);
+      });
+      data.schemaVersion = 6;
+      changed = true;
+    }
     return changed;
   }
 

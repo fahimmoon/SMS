@@ -4,7 +4,13 @@
   var root = document.getElementById("main");
   var data = window.PortalStorage.readData();
   var role = readRole();
-  var childId = data.children[0] ? data.children[0].id : "";
+  var activeParentId = data.parents && data.parents[0] ? data.parents[0].id : (data.parent ? data.parent.id : "parent-1");
+  var activeTeacher = data.teachers && data.teachers[0] ? { id: data.teachers[0].id, name: data.teachers[0].name, email: data.teachers[0].email } : null;
+  var sessionToken = role ? window.PortalStorage.makeId("tok") : "";
+  var childId = (function () {
+    var kids = window.PortalParent && window.PortalParent.linkedChildren ? window.PortalParent.linkedChildren(data, activeParentId) : data.children;
+    return kids[0] ? kids[0].id : "";
+  }());
   var parentPage = "dashboard";
   var adminTab = "overview";
   var teacherTab = "classes";
@@ -27,6 +33,9 @@
   var lastNavState = { role: "", key: "", index: -1, visible: false, isMobile: false };
   var railGlideTimer = 0;
   var railGlideRaf = 0;
+  var metricAnimId = 0;
+  var lastSubtabRect = null;
+  var syncFlashTimer = 0;
 
   function readRole() {
     var hash = window.location.hash.slice(1).toLowerCase();
@@ -147,14 +156,14 @@
     var tools = [];
     if (role === "teacher") {
       tools.push(
-        { label: "Switch to School Admin", icon: "chart", action: "switch-role", role: "admin" },
+        { label: "Switch to School Admin", icon: "shield", action: "switch-role", role: "admin" },
         { label: "Switch to Parent", icon: "users", action: "switch-role", role: "parent" }
       );
     } else if (role === "admin") {
       tools.push(
-        { label: "Switch to Teacher", icon: "book", action: "switch-role", role: "teacher" },
+        { label: "Switch to Teacher", icon: "graduation", action: "switch-role", role: "teacher" },
         { label: "Switch to Parent", icon: "users", action: "switch-role", role: "parent" },
-        { label: "Reset data", icon: "arrow", action: "reset" }
+        { label: "Reset data", icon: "refresh", action: "reset" }
       );
     } else {
       var message = root.querySelector('.sidebar-action[data-action="open-message"]');
@@ -165,11 +174,11 @@
         teacher: message ? message.getAttribute("data-teacher") : "Class teacher",
         classId: message ? message.getAttribute("data-class-id") : ""
       });
-      tools.push({ label: "Help & contact", icon: "users", action: "open-help" });
+      tools.push({ label: "Help & contact", icon: "help", action: "open-help" });
       tools.push(
-        { label: "Switch to Teacher", icon: "book", action: "switch-role", role: "teacher" },
-        { label: "Switch to School Admin", icon: "chart", action: "switch-role", role: "admin" },
-        { label: "Reset data", icon: "arrow", action: "reset" }
+        { label: "Switch to Teacher", icon: "graduation", action: "switch-role", role: "teacher" },
+        { label: "Switch to School Admin", icon: "shield", action: "switch-role", role: "admin" },
+        { label: "Reset data", icon: "refresh", action: "reset" }
       );
     }
     tools.push({ label: "Sign out", icon: "logout", action: "logout" });
@@ -179,11 +188,12 @@
   function mobileMoreOptions() {
     var items = mobileMoreTools();
     if (role === "parent") {
+      var myKids = window.PortalParent.linkedChildren(data, activeParentId);
       items.unshift(
-        { label: "Notifications", icon: "bell", page: "notifications", badge: data.notifications.filter(function (item) { return item.parentId === data.parent.id && !item.isRead; }).length },
+        { label: "Notifications", icon: "bell", page: "notifications", badge: data.notifications.filter(function (item) { return item.parentId === activeParentId && !item.isRead; }).length },
         { label: "Circulars & events", icon: "calendar", page: "circulars" }
       );
-      data.children.forEach(function (student) {
+      myKids.forEach(function (student) {
         items.push({ label: "Switch to " + student.name, icon: "users", childId: student.id, active: student.id === childId, initials: initials(student.name) });
       });
     }
@@ -344,36 +354,61 @@
     });
   }
 
+  function loginMeta(loginRole) {
+    if (loginRole === "admin") return { email: "bilal.ahmed@sedna.edu", person: "Bilal Ahmed", cta: "Sign in as School Admin" };
+    if (loginRole === "teacher") return { email: "sana.malik@sedna.edu", person: "Ms. Sana Malik", cta: "Sign in as Teacher" };
+    var p = window.PortalParent.resolveParent(data, activeParentId);
+    return { email: p.email, person: p.name, cta: "Sign in as Parent" };
+  }
+
   function loginView() {
     var chosen = document.querySelector('input[name="login-role"]:checked');
     var loginRole = chosen ? chosen.value : "parent";
-    var email = loginRole === "admin" ? "bilal.ahmed@sedna.edu" : loginRole === "teacher" ? "sana.malik@sedna.edu" : escapeHtml(data.parent.email);
+    var meta = loginMeta(loginRole);
     return `<section class="login-layout">
       <div class="login-aside">
-        <img class="login-crest-only" src="assets/school-crest.png" alt="Sedna Education System official school crest" width="340" height="340" decoding="async">
+        <div class="login-crest-stage">
+          <img class="login-crest-only" src="assets/school-crest.png" alt="Sedna Education System official school crest" width="340" height="340" decoding="async">
+        </div>
       </div>
       <div class="login-main">
-        <section class="login-card">
+        <section class="login-card" aria-labelledby="login-heading">
           <div class="login-card-top">
-            <p class="eyebrow">SEDNA</p>
+            <span class="login-brand-eyebrow">SEDNA</span>
             <span class="term-pill">Term 2 · 2026–27</span>
           </div>
-          <h2>Sign in to your account</h2>
-          <p class="login-description">Select your role to continue</p>
-          <form id="login-form">
-            <fieldset class="role-selector"><legend>Select role</legend>
-              <label class="role-option${loginRole === "parent" ? " selected" : ""}"><input type="radio" name="login-role" value="parent"${loginRole === "parent" ? " checked" : ""}><span class="role-option-icon">${window.PortalParent.icon("users", 18)}</span><span><strong>Parent</strong><small>Attendance, homework, results, and fee challans</small></span></label>
-              <label class="role-option${loginRole === "teacher" ? " selected" : ""}"><input type="radio" name="login-role" value="teacher"${loginRole === "teacher" ? " checked" : ""}><span class="role-option-icon">${window.PortalParent.icon("book", 18)}</span><span><strong>Teacher</strong><small>Assigned classes, homework, daily register, and marks</small></span></label>
-              <label class="role-option${loginRole === "admin" ? " selected" : ""}"><input type="radio" name="login-role" value="admin"${loginRole === "admin" ? " checked" : ""}><span class="role-option-icon">${window.PortalParent.icon("chart", 18)}</span><span><strong>School Admin</strong><small>School overview, invoices, and circulars</small></span></label>
+          <h1 id="login-heading" class="login-title">Sign in to SEDNA</h1>
+          <p class="login-description">Choose your workspace to open live school records</p>
+          <form id="login-form" novalidate>
+            <div class="form-error-banner" data-form-error="login-form" role="alert" hidden></div>
+            <fieldset class="role-selector"><legend class="sr-only">Select workspace role</legend>
+              <label class="role-option${loginRole === "parent" ? " selected" : ""}"><input class="sr-only" type="radio" name="login-role" value="parent"${loginRole === "parent" ? " checked" : ""}><span class="role-option-icon">${window.PortalParent.icon("users", 18)}</span><span class="role-option-copy"><strong>Parent</strong><small>Attendance, homework, results, and fee challans</small></span><span class="role-check" aria-hidden="true">${window.PortalParent.icon("check", 14)}</span></label>
+              <label class="role-option${loginRole === "teacher" ? " selected" : ""}"><input class="sr-only" type="radio" name="login-role" value="teacher"${loginRole === "teacher" ? " checked" : ""}><span class="role-option-icon">${window.PortalParent.icon("graduation", 18)}</span><span class="role-option-copy"><strong>Teacher</strong><small>Assigned classes, homework, daily register, and marks</small></span><span class="role-check" aria-hidden="true">${window.PortalParent.icon("check", 14)}</span></label>
+              <label class="role-option${loginRole === "admin" ? " selected" : ""}"><input class="sr-only" type="radio" name="login-role" value="admin"${loginRole === "admin" ? " checked" : ""}><span class="role-option-icon">${window.PortalParent.icon("shield", 18)}</span><span class="role-option-copy"><strong>School Admin</strong><small>Users, classes, results, billing, and circulars</small></span><span class="role-check" aria-hidden="true">${window.PortalParent.icon("check", 14)}</span></label>
             </fieldset>
-            <div class="field"><label for="login-email">School email</label><input id="login-email" name="email" type="email" value="${email}" autocomplete="username" required></div>
-            <button class="button button-primary login-submit" type="submit"><span>Sign in to portal</span>${window.PortalParent.icon("arrow", 16)}</button>
+            <div class="login-cred-grid">
+              <div class="field login-email-field">
+                <div class="login-field-head"><label for="login-email">School email</label><span class="login-account-tag" id="login-account-name">${escapeHtml(meta.person)}</span></div>
+                <div class="login-input-wrap">
+                  <span class="login-input-icon" aria-hidden="true">${window.PortalParent.icon("mail", 16)}</span>
+                  <input id="login-email" name="email" type="email" value="${escapeHtml(meta.email)}" autocomplete="username" required>
+                </div>
+              </div>
+              <div class="field login-email-field">
+                <div class="login-field-head"><label for="login-password">Password</label><span class="login-account-tag">Hashed auth</span></div>
+                <div class="login-input-wrap">
+                  <span class="login-input-icon" aria-hidden="true">${window.PortalParent.icon("lock", 16)}</span>
+                  <input id="login-password" name="password" type="password" value="sedna123" autocomplete="current-password" required>
+                </div>
+              </div>
+            </div>
+            <button class="button button-primary login-submit" type="submit"><span id="login-submit-label">${escapeHtml(meta.cta)}</span>${window.PortalParent.icon("arrow", 16)}</button>
           </form>
-          <div class="login-divider"><span>Quick role switch</span></div>
-          <div class="quick-entry-row">
-            <button class="button button-quiet button-small" type="button" data-login-role="parent">Parent</button>
-            <button class="button button-quiet button-small" type="button" data-login-role="teacher">Teacher</button>
-            <button class="button button-quiet button-small" type="button" data-login-role="admin">Admin</button>
+          <div class="login-divider"><span>Quick access</span></div>
+          <div class="quick-entry-row" role="group" aria-label="Direct workspace access">
+            <button class="button button-quiet button-small quick-role-btn" type="button" data-login-role="parent">Parent</button>
+            <button class="button button-quiet button-small quick-role-btn" type="button" data-login-role="teacher">Teacher</button>
+            <button class="button button-quiet button-small quick-role-btn" type="button" data-login-role="admin">Admin</button>
           </div>
         </section>
       </div>
@@ -430,18 +465,189 @@
     }
   }
 
-  function syncModal() {
-    var oldModal = root.querySelector(".modal-layer");
-    if (oldModal) oldModal.remove();
-    var markup = modalView();
-    if (markup) {
-      root.insertAdjacentHTML("beforeend", markup);
-      var dialog = root.querySelector('[role="dialog"]');
-      if (dialog) dialog.focus();
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function animateMetrics(container) {
+    if (!container || prefersReducedMotion()) return;
+    metricAnimId += 1;
+    var runId = metricAnimId;
+    var nodes = container.querySelectorAll(".kpi-value, .attendance-summary strong, .balance-card strong, .admin-class-summary strong");
+    var targets = [];
+    nodes.forEach(function (el) {
+      var unitEl = el.querySelector(".kpi-unit");
+      var rawText = el.textContent.trim();
+      var moneyMatch = rawText.match(/^PKR\s+([\d,]+)$/);
+      var pctMatch = rawText.match(/^(\d+)%$/);
+      var intMatch = rawText.match(/^(\d+)$/);
+      if (moneyMatch) {
+        var amount = Number(moneyMatch[1].replace(/,/g, ""));
+        if (isFinite(amount) && amount > 0) targets.push({ el: el, type: "money", end: amount, start: Math.round(amount * 0.72) });
+      } else if (pctMatch) {
+        var pct = Number(pctMatch[1]);
+        if (isFinite(pct) && pct > 0) targets.push({ el: el, type: "pct", end: pct, start: Math.round(pct * 0.65), hasUnit: Boolean(unitEl) });
+      } else if (intMatch) {
+        var num = Number(intMatch[1]);
+        if (isFinite(num) && num > 1) targets.push({ el: el, type: "int", end: num, start: Math.max(0, Math.floor(num * 0.5)) });
+      }
+    });
+    if (!targets.length) return;
+    var duration = 360;
+    var startTime = performance.now();
+    var fmt = new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 });
+    function frame(now) {
+      if (runId !== metricAnimId) return;
+      var t = Math.min(1, (now - startTime) / duration);
+      var eased = 1 - Math.pow(1 - t, 3);
+      targets.forEach(function (item) {
+        var val = Math.round(item.start + (item.end - item.start) * eased);
+        if (item.type === "money") {
+          item.el.textContent = "PKR " + fmt.format(val);
+        } else if (item.type === "pct") {
+          if (item.hasUnit) item.el.innerHTML = val + '<span class="kpi-unit">%</span>';
+          else item.el.textContent = val + "%";
+        } else {
+          item.el.textContent = String(val);
+        }
+      });
+      if (t < 1) window.requestAnimationFrame(frame);
+    }
+    window.requestAnimationFrame(frame);
+  }
+
+  function syncSubtabIndicator(animate) {
+    var tabs = root.querySelector(".subtabs");
+    if (!tabs) { lastSubtabRect = null; return; }
+    var active = tabs.querySelector(".subtab.is-active");
+    if (!active) return;
+    var indicator = tabs.querySelector(".subtab-indicator");
+    if (!indicator) {
+      indicator = document.createElement("span");
+      indicator.className = "subtab-indicator";
+      indicator.setAttribute("aria-hidden", "true");
+      tabs.appendChild(indicator);
+    }
+    tabs.classList.add("has-indicator");
+    var nextRect = { left: active.offsetLeft, width: active.offsetWidth };
+    if (animate && lastSubtabRect && !prefersReducedMotion()) {
+      indicator.classList.add("is-instant");
+      indicator.style.transform = "translate3d(" + lastSubtabRect.left + "px, 0, 0)";
+      indicator.style.width = lastSubtabRect.width + "px";
+      void indicator.offsetWidth;
+      indicator.classList.remove("is-instant");
+    } else {
+      indicator.classList.add("is-instant");
+    }
+    indicator.style.transform = "translate3d(" + nextRect.left + "px, 0, 0)";
+    indicator.style.width = nextRect.width + "px";
+    if (!animate || !lastSubtabRect) {
+      void indicator.offsetWidth;
+      indicator.classList.remove("is-instant");
+    }
+    lastSubtabRect = nextRect;
+  }
+
+  function syncHeaderBadge() {
+    if (role !== "parent") return;
+    var btn = root.querySelector(".topbar .notification-button");
+    if (!btn) return;
+    var unread = data.notifications.filter(function (item) { return item.parentId === activeParentId && !item.isRead; }).length;
+    btn.setAttribute("aria-label", "Notifications, " + unread + " unread");
+    var badge = btn.querySelector(".notification-badge");
+    if (unread) {
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "notification-badge";
+        btn.appendChild(badge);
+      }
+      badge.textContent = String(unread);
+    } else if (badge) {
+      badge.remove();
     }
   }
 
-  function updateInPlace(animateNav) {
+  function flashSynced() {
+    var portalContent = root.querySelector("#portal-content");
+    if (!portalContent || prefersReducedMotion()) return;
+    window.clearTimeout(syncFlashTimer);
+    portalContent.classList.remove("is-synced");
+    void portalContent.offsetWidth;
+    portalContent.classList.add("is-synced");
+    syncFlashTimer = window.setTimeout(function () {
+      portalContent.classList.remove("is-synced");
+    }, 900);
+  }
+
+  function syncModal() {
+    var oldModal = root.querySelector(".modal-layer");
+    var markup = modalView();
+    if (!markup) {
+      if (!oldModal) return;
+      if (prefersReducedMotion()) { oldModal.remove(); return; }
+      oldModal.classList.add("is-closing");
+      window.setTimeout(function () {
+        if (oldModal.parentNode && oldModal.classList.contains("is-closing")) oldModal.remove();
+      }, 170);
+      return;
+    }
+    if (oldModal) oldModal.remove();
+    root.insertAdjacentHTML("beforeend", markup);
+    var dialog = root.querySelector('[role="dialog"]');
+    if (dialog) dialog.focus();
+  }
+
+  function syncChildChrome() {
+    if (role !== "parent") return;
+    var myKids = window.PortalParent.linkedChildren(data, activeParentId);
+    var student = myKids.find(function (item) { return item.id === childId; }) || myKids[0];
+    if (!student) return;
+    childId = student.id;
+    var tone = student.id === "student-2" ? "rose" : "blue";
+    var init = initials(student.name);
+    var switcher = root.querySelector(".child-switcher");
+    if (switcher) {
+      switcher.classList.remove("is-open");
+      var trigger = switcher.querySelector(".child-switcher-current");
+      if (trigger) {
+        trigger.setAttribute("aria-expanded", "false");
+        trigger.setAttribute("aria-label", "Switch child, currently " + student.name);
+        var avatar = trigger.querySelector(".avatar");
+        if (avatar) {
+          avatar.className = "avatar tone-" + tone;
+          avatar.textContent = init;
+        }
+        var sr = trigger.querySelector(".sr-only");
+        if (sr) sr.textContent = student.name + " · " + student.grade + " · Section " + student.section;
+      }
+      switcher.querySelectorAll(".child-switcher-option[data-child-id]").forEach(function (btn) {
+        var active = btn.getAttribute("data-child-id") === student.id;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", String(active));
+      });
+    }
+    root.querySelectorAll(".mobile-child-pill[data-child-id]").forEach(function (btn) {
+      var active = btn.getAttribute("data-child-id") === student.id;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+    var msgBtn = root.querySelector('.sidebar-action[data-action="open-message"]');
+    if (msgBtn) {
+      var teacherClass = data.classes.find(function (item) {
+        var ids = Array.isArray(item.studentIds) ? item.studentIds : [item.studentId];
+        return ids.indexOf(student.id) !== -1;
+      });
+      var teacherName = teacherClass ? teacherClass.teacher : "class teacher";
+      msgBtn.setAttribute("data-teacher", teacherClass ? teacherClass.teacher : "Class teacher");
+      msgBtn.setAttribute("data-class-id", teacherClass ? teacherClass.id : "");
+      msgBtn.setAttribute("aria-label", "Message " + teacherName);
+      msgBtn.setAttribute("title", "Message " + teacherName);
+      var msgLabel = msgBtn.querySelector("span");
+      if (msgLabel) msgLabel.textContent = "Message " + teacherName;
+    }
+  }
+
+  function updateInPlace(animateNav, mode) {
     if (!role || mountedRole !== role) return render();
     var portalContent = root.querySelector("#portal-content");
     var railNav = root.querySelector(".admin-side-nav, .main-nav");
@@ -454,19 +660,23 @@
     syncNavButtons(railNav);
     var nextIndex = activeNavIndex(railNav);
 
-    portalContent.innerHTML = role === "parent" ? window.PortalParent.renderContent(data, childId, parentPage) :
-      role === "teacher" ? window.PortalTeacher.renderContent(data, teacherTab, teacherClassId) :
-      window.PortalAdmin.renderContent(data, adminTab);
+    portalContent.innerHTML = role === "parent" ? window.PortalParent.renderContent(data, childId, parentPage, activeParentId) :
+      role === "teacher" ? window.PortalTeacher.renderContent(data, teacherTab, teacherClassId, activeTeacher) :
+      window.PortalAdmin.renderContent(data, adminTab, teacherClassId);
 
-    if (animateNav && navChanged) {
-      portalContent.classList.remove("is-nav-entering");
+    portalContent.classList.remove("is-nav-entering", "is-panel-switching");
+    if ((animateNav && navChanged) || mode === "child") {
       void portalContent.offsetWidth;
       portalContent.classList.add("is-nav-entering");
-      if (window.scrollY > 0) window.scrollTo(0, 0);
-    } else {
-      portalContent.classList.remove("is-nav-entering");
+      animateMetrics(portalContent);
+      if (animateNav && navChanged && window.scrollY > 0) window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    } else if (mode === "panel") {
+      void portalContent.offsetWidth;
+      portalContent.classList.add("is-panel-switching");
     }
 
+    syncHeaderBadge();
+    syncSubtabIndicator(mode === "panel");
     syncMobileMore();
     updateSidebarAccessibility();
 
@@ -492,9 +702,9 @@
   function render() {
     var nextKey = currentNavKey();
     var isMobile = window.matchMedia("(max-width: 767px)").matches;
-    var view = role === "parent" ? window.PortalParent.render(data, childId, parentPage) :
-      role === "teacher" ? window.PortalTeacher.render(data, teacherTab, teacherClassId) :
-      role === "admin" ? window.PortalAdmin.render(data, adminTab) : loginView();
+    var view = role === "parent" ? window.PortalParent.render(data, childId, parentPage, activeParentId) :
+      role === "teacher" ? window.PortalTeacher.render(data, teacherTab, teacherClassId, activeTeacher) :
+      role === "admin" ? window.PortalAdmin.render(data, adminTab, teacherClassId) : loginView();
     root.innerHTML = view + modalView();
     mountedRole = role;
     var railNav = root.querySelector(".admin-side-nav, .main-nav");
@@ -522,10 +732,17 @@
     if (railNav) {
       var visibleInstant = moveRailBubble(true);
       lastNavState = { role: role, key: nextKey, index: nextIndex, visible: visibleInstant, isMobile: isMobile };
+      var shellEl = root.querySelector(".portal-shell");
+      if (shellEl) shellEl.classList.add("is-shell-entering");
       var initialContent = root.querySelector("#portal-content");
-      if (initialContent) initialContent.classList.add("is-nav-entering");
+      if (initialContent) {
+        initialContent.classList.add("is-nav-entering");
+        animateMetrics(initialContent);
+      }
+      syncSubtabIndicator(false);
     } else {
       lastNavState = { role: role, key: nextKey, index: -1, visible: false, isMobile: isMobile };
+      lastSubtabRect = null;
     }
     railGlideRaf = window.requestAnimationFrame(function () {
       var wheel = root.querySelector(".mobile-more-wheel");
@@ -556,7 +773,7 @@
   }
 
   function openModal(type, details) {
-    activeModal = { type: type, id: details && details.id ? details.id : "", teacher: details && details.teacher ? details.teacher : "", classId: details && details.classId ? details.classId : "" };
+    activeModal = Object.assign({ type: type, id: "", teacher: "", classId: "", recordType: "", label: "" }, details || {});
     if (role && mountedRole === role) syncModal();
     else render();
   }
@@ -595,12 +812,24 @@
     }
   }
 
+  function dismissToast() {
+    var region = document.getElementById("toast-region");
+    if (!region) return;
+    window.clearTimeout(toastTimer);
+    var current = region.querySelector(".toast");
+    if (!current || prefersReducedMotion()) { region.innerHTML = ""; return; }
+    current.classList.add("is-leaving");
+    window.setTimeout(function () {
+      if (current.parentNode === region) region.innerHTML = "";
+    }, 180);
+  }
+
   function toast(message, kind) {
     var region = document.getElementById("toast-region");
     var cls = kind === "error" ? "toast toast-error" : kind === "warning" ? "toast toast-warning" : "toast";
-    region.innerHTML = `<div class="${cls}" role="status"><span class="toast-mark" aria-hidden="true">${window.PortalParent.icon(kind === "error" ? "notice" : "check", 18)}</span><p>${escapeHtml(message)}</p><button type="button" class="toast-close" aria-label="Dismiss message">${window.PortalParent.icon("notice", 16)}</button></div>`;
+    region.innerHTML = `<div class="${cls}" role="status"><span class="toast-mark" aria-hidden="true">${window.PortalParent.icon(kind === "error" || kind === "warning" ? "alert" : "checkCircle", 18)}</span><p>${escapeHtml(message)}</p><button type="button" class="toast-close" aria-label="Dismiss message">${window.PortalParent.icon("x", 15)}</button><span class="toast-bar" aria-hidden="true"></span></div>`;
     window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(function () { region.innerHTML = ""; }, 4800);
+    toastTimer = window.setTimeout(dismissToast, 4800);
   }
 
   function modalView() {
@@ -609,23 +838,56 @@
     var content = "";
     var student = data.children.find(function (item) { return item.id === childId; }) || data.children[0];
     if (activeModal.type === "payment") {
-      var bill = data.billing.find(function (item) { return item.id === activeModal.id && item.status === "Unpaid"; });
-      if (bill && student) {
+      var bill = data.billing.find(function (item) { return item.id === activeModal.id && window.PortalData.feeBalance(item) > 0; });
+      if (bill) {
         var billStudent = data.children.find(function (item) { return item.id === bill.studentId; }) || student;
-        var roll = String(billStudent.rollNumber || billStudent.id).replace(/\D/g, "");
+        var roll = String(billStudent ? (billStudent.rollNumber || billStudent.id) : bill.studentId).replace(/\D/g, "");
         var consumerId = "1" + roll.padStart(9, "0");
         var year = String(bill.dueDate || today()).slice(0, 4);
         var challanNo = "SD-" + year + "-" + roll;
-        title = "Payment reference";
-        content = `<p class="modal-intro">Use either option below to pay ${escapeHtml(bill.title)} for ${escapeHtml(billStudent.name)}.</p><dl class="reference-list"><div><dt>Challan No.</dt><dd>${escapeHtml(challanNo)}</dd></div><div><dt>1Bill / KuickPay consumer ID</dt><dd class="reference-consumer">${escapeHtml(consumerId)} <button class="button button-quiet button-small" type="button" data-action="copy-payment-id" data-copy-id="${escapeHtml(consumerId)}">Copy ID</button></dd></div><div><dt>Amount due</dt><dd>${escapeHtml(window.PortalUI.money(bill.amount))}</dd></div><div><dt>Due date</dt><dd>${escapeHtml(window.PortalUI.date(bill.dueDate))}</dd></div></dl><div class="modal-actions"><button class="button button-secondary" type="button" data-action="close-modal">Close</button><button class="button button-primary" type="button" data-action="record-payment" data-bill-id="${escapeHtml(bill.id)}">Record payment</button></div>`;
+        var totalDue = window.PortalData.feeDue(bill);
+        var alreadyPaid = window.PortalData.feePaid(bill);
+        var balance = window.PortalData.feeBalance(bill);
+        var feeStatus = window.PortalData.computeFeeStatus(bill, today());
+        title = "Record fee payment";
+        content = `<p class="modal-intro">${escapeHtml(bill.title)} for ${escapeHtml(billStudent ? billStudent.name : "Student")} · Current status: <strong>${escapeHtml(feeStatus)}</strong></p>
+          <dl class="reference-list">
+            <div><dt>Challan No.</dt><dd>${escapeHtml(challanNo)}</dd></div>
+            <div><dt>1Bill / KuickPay consumer ID</dt><dd class="reference-consumer">${escapeHtml(consumerId)} <button class="button button-quiet button-small" type="button" data-action="copy-payment-id" data-copy-id="${escapeHtml(consumerId)}">Copy ID</button></dd></div>
+            <div><dt>Total billed · Paid</dt><dd>${escapeHtml(window.PortalUI.money(totalDue))} · ${escapeHtml(window.PortalUI.money(alreadyPaid))}</dd></div>
+            <div><dt>Remaining balance</dt><dd><strong>${escapeHtml(window.PortalUI.money(balance))}</strong></dd></div>
+          </dl>
+          <form id="payment-form" class="portal-form modal-form" novalidate style="margin-top:16px">
+            <div class="form-error-banner" data-form-error="payment-form" role="alert" hidden></div>
+            <input type="hidden" name="billId" value="${escapeHtml(bill.id)}">
+            <div class="field"><label for="payment-amount">Payment amount (PKR) — enter full or partial amount</label><input id="payment-amount" name="amount" type="number" min="1" max="${balance}" step="1" value="${balance}" required><small class="field-hint">Max remaining balance: ${escapeHtml(window.PortalUI.money(balance))}. Partial payment updates status to Partial.</small></div>
+            <div class="modal-actions"><button class="button button-secondary" type="button" data-action="close-modal">Cancel</button><button class="button button-primary" type="submit">Record payment</button></div>
+          </form>`;
       } else {
-        title = "No unpaid invoice";
-        content = `<p class="modal-intro">There is no unpaid invoice to pay for this student.</p><div class="modal-actions"><button class="button button-primary" type="button" data-action="close-modal">Close</button></div>`;
+        title = "No open balance";
+        content = `<p class="modal-intro">This invoice is already paid in full.</p><div class="modal-actions"><button class="button button-primary" type="button" data-action="close-modal">Close</button></div>`;
       }
+    } else if (activeModal.type === "delete") {
+      var targetLabel = activeModal.label || "this record";
+      var warningNote = activeModal.recordType === "student"
+        ? "This will permanently remove linked attendance, fee challans, parent links, and exam results from the system."
+        : activeModal.recordType === "class"
+        ? "This will permanently remove linked homework, attendance, and class exam records."
+        : "This record will be permanently removed from SEDNA.";
+      title = "Confirm Record Deletion (FR1 / UC-02)";
+      content = `<div class="form-error-banner" role="alert"><strong>Delete "${escapeHtml(targetLabel)}"?</strong><span>${escapeHtml(warningNote)} This action cannot be undone.</span></div><div class="modal-actions"><button class="button button-secondary" type="button" data-action="close-modal">Cancel</button><button class="button button-danger" type="button" data-action="execute-delete" data-record-type="${escapeHtml(activeModal.recordType)}" data-record-id="${escapeHtml(activeModal.id)}">Confirm Delete</button></div>`;
     } else if (activeModal.type === "message") {
       var teacherName = activeModal.teacher || "Class teacher";
       title = "Message " + teacherName;
-      content = `<p class="modal-intro">Your message will be saved to the school portal and synced to other open tabs.</p><form id="message-form" class="portal-form modal-form"><input type="hidden" name="studentId" value="${escapeHtml(student ? student.id : "")}"><input type="hidden" name="classId" value="${escapeHtml(activeModal.classId || "")}"><input type="hidden" name="teacher" value="${escapeHtml(teacherName)}"><div class="field"><label for="message-subject">Subject</label><input id="message-subject" name="subject" type="text" maxlength="120" required value="Question about ${escapeHtml(student ? student.name : "student")}"></div><div class="field"><label for="message-body">Message</label><textarea id="message-body" name="body" maxlength="1200" required placeholder="Write your message to the class teacher."></textarea></div><div class="modal-actions"><button class="button button-secondary" type="button" data-action="close-modal">Cancel</button><button class="button button-primary" type="submit">Send message</button></div></form>`;
+      var sentHistory = (Array.isArray(data.messages) ? data.messages : []).filter(function (msg) {
+        return student && msg.studentId === student.id;
+      }).slice(0, 3);
+      var historyBlock = sentHistory.length
+        ? `<div class="modal-thread"><p class="modal-thread-title">Recent sent messages</p>${sentHistory.map(function (msg) {
+          return `<div class="modal-thread-item"><div><strong>${escapeHtml(msg.subject)}</strong><small>${escapeHtml(window.PortalUI.dateTime(msg.sentAt))}</small></div><p>${escapeHtml(msg.body)}</p></div>`;
+        }).join("")}</div>`
+        : "";
+      content = `<p class="modal-intro">Messages save to SEDNA and appear immediately in the teacher workspace</p><form id="message-form" class="portal-form modal-form"><input type="hidden" name="studentId" value="${escapeHtml(student ? student.id : "")}"><input type="hidden" name="classId" value="${escapeHtml(activeModal.classId || "")}"><input type="hidden" name="teacher" value="${escapeHtml(teacherName)}"><div class="field"><label for="message-subject">Subject</label><input id="message-subject" name="subject" type="text" maxlength="120" required value="Question about ${escapeHtml(student ? student.name : "student")}"></div><div class="field"><label for="message-body">Message</label><textarea id="message-body" name="body" maxlength="1200" required placeholder="Write your message to the class teacher"></textarea></div><div class="modal-actions"><button class="button button-secondary" type="button" data-action="close-modal">Cancel</button><button class="button button-primary" type="submit">Send message</button></div></form>${historyBlock}`;
     } else if (activeModal.type === "help") {
       title = "Help & contact";
       content = `<p class="modal-intro">SEDNA support is available on school days, 8:00 AM–3:00 PM.</p><div class="contact-list"><p><strong>School office</strong><a href="mailto:office@sedna.edu">office@sedna.edu</a><span>+92 21 5550 1200</span></p><p><strong>Accounts office</strong><a href="mailto:accounts@sedna.edu">accounts@sedna.edu</a><span>Billing and payment questions</span></p></div><div class="modal-actions"><button class="button button-primary" type="button" data-action="close-modal">Done</button></div>`;
@@ -653,18 +915,62 @@
     if (!saved) return false;
     data = saved;
     lastSyncId = saved._sync.id;
-    render();
+    if (role && mountedRole === role) {
+      var navMoved = currentNavKey() !== lastNavState.key;
+      syncModal();
+      syncChildChrome();
+      updateInPlace(navMoved, navMoved ? "nav" : "panel");
+    } else {
+      render();
+    }
     if (message) toast(message);
     return true;
   }
 
-  function changeRole(next) {
+  function changeRole(next, accountUser) {
     if (next !== "parent" && next !== "teacher" && next !== "admin") return;
     role = next;
-    if (next === "teacher") teacherTab = "classes";
+    sessionToken = window.PortalStorage.makeId("tok");
+    if (next === "parent") {
+      var pMatch = accountUser ? (data.parents || []).find(function (p) { return p.email.toLowerCase() === accountUser.email.toLowerCase(); }) : null;
+      activeParentId = pMatch ? pMatch.id : (data.parents && data.parents[0] ? data.parents[0].id : "parent-1");
+      var kids = window.PortalParent.linkedChildren(data, activeParentId);
+      childId = kids[0] ? kids[0].id : "";
+    }
+    if (next === "teacher") {
+      var tMatch = accountUser ? (data.teachers || []).find(function (t) { return t.email.toLowerCase() === accountUser.email.toLowerCase(); }) : null;
+      var defTeacher = tMatch || (data.teachers && data.teachers[0]) || { id: "teacher-1", name: window.PortalTeacher.name, email: window.PortalTeacher.email };
+      activeTeacher = { id: defTeacher.id, name: defTeacher.name, email: defTeacher.email };
+      teacherTab = "classes";
+      teacherClassId = "";
+    }
     if (next === "admin") adminTab = "overview";
     if (window.location.hash !== "#" + next) window.location.hash = next;
     render();
+  }
+
+  function showFormError(form, message) {
+    var banner = form && form.querySelector("[data-form-error]");
+    if (!banner) return;
+    if (!message) { banner.hidden = true; banner.textContent = ""; return; }
+    banner.hidden = false;
+    banner.innerHTML = window.PortalParent.icon("alert", 16) + "<span>" + escapeHtml(message) + "</span>";
+  }
+
+  function authenticateLogin(form) {
+    var email = String(form.querySelector('input[name="email"]').value || "").trim().toLowerCase();
+    var password = String(form.querySelector('input[name="password"]').value || "");
+    var users = Array.isArray(data.users) ? data.users : [];
+    var matched = users.find(function (u) { return String(u.email || "").toLowerCase() === email; });
+    if (!matched || !window.PortalData.verifyPassword(password, matched.passwordHash)) {
+      sessionToken = "";
+      showFormError(form, "Invalid email or password. Access denied.");
+      return false;
+    }
+    showFormError(form, "");
+    changeRole(matched.role, matched);
+    toast("Signed in as " + matched.fullName + " (" + matched.role + ").");
+    return true;
   }
 
   function values(form) {
@@ -761,27 +1067,75 @@
   }
 
   function canManageClass(clazz) {
-    return !!clazz && (role !== "teacher" || clazz.teacher === window.PortalTeacher.name);
+    var tName = activeTeacher ? activeTeacher.name : window.PortalTeacher.name;
+    return !!clazz && (role !== "teacher" || clazz.teacher === tName);
+  }
+
+  function linkedParentsForStudents(dataset, students) {
+    var links = Array.isArray(dataset.parentStudents) ? dataset.parentStudents : [];
+    var seen = {};
+    var recipients = [];
+    students.forEach(function (student) {
+      var studentLinks = links.filter(function (row) { return row.studentId === student.id; });
+      if (studentLinks.length) {
+        studentLinks.forEach(function (row) {
+          if (!seen[row.parentId]) {
+            seen[row.parentId] = true;
+            recipients.push({ parentId: row.parentId, studentId: student.id });
+          }
+        });
+      } else if (student.parentId && !seen[student.parentId]) {
+        seen[student.parentId] = true;
+        recipients.push({ parentId: student.parentId, studentId: student.id });
+      }
+    });
+    return recipients;
   }
 
   function saveHomework(form) {
     var input = form.querySelector('input[name="file"]');
     var file = input.files[0] || null;
     var formData = values(form);
-    if (!formData.title.trim()) return toast("Enter an assignment title before saving.", "error");
-    if (file && file.size > 1048576) return toast("The attachment exceeds the 1 MB limit.", "error");
+    if (!String(formData.title || "").trim()) {
+      showFormError(form, "Assignment title is required before uploading homework.");
+      return;
+    }
+    if (file && file.size > 1048576) {
+      showFormError(form, "The attachment exceeds the 1 MB limit.");
+      return;
+    }
+    showFormError(form, "");
     function finish(fileData) {
       var clazz = data.classes.find(function (item) { return item.id === formData.classId; });
       var students = clazz ? classStudents(clazz) : [];
-      if (!canManageClass(clazz) || !students.length) return toast("Select a class assigned to your teacher account with an enrolled student.", "error");
-      var homework = { id: window.PortalStorage.makeId("hw"), classId: clazz.id, title: formData.title.trim(), dueDate: formData.dueDate, fileName: file ? file.name : "", uploadedAt: today(), status: "Pending" };
+      if (!canManageClass(clazz) || !students.length) return showFormError(form, "Select an assigned class with enrolled students.");
+      var homework = {
+        id: window.PortalStorage.makeId("hw"),
+        classId: clazz.id,
+        teacherId: activeTeacher ? activeTeacher.id : (clazz.teacherId || "teacher-1"),
+        title: formData.title.trim(),
+        description: String(formData.description || "").trim(),
+        dueDate: formData.dueDate,
+        fileName: file ? file.name : "",
+        uploadedAt: today(),
+        status: "Pending"
+      };
       if (fileData) { homework.fileData = fileData; homework.fileType = file.type || "application/octet-stream"; }
       var next = JSON.parse(JSON.stringify(data));
       next.homework.push(homework);
-      students.slice().reverse().forEach(function (student) {
-        next.notifications.unshift({ id: window.PortalStorage.makeId("notification"), parentId: student.parentId, studentId: student.id, hwId: homework.id, message: clazz.subject + " homework uploaded: " + homework.title, sentAt: new Date().toISOString(), isRead: false });
+      var recipients = linkedParentsForStudents(next, students);
+      recipients.forEach(function (rec) {
+        next.notifications.unshift({
+          id: window.PortalStorage.makeId("notification"),
+          parentId: rec.parentId,
+          studentId: rec.studentId,
+          hwId: homework.id,
+          message: clazz.subject + " homework uploaded: " + homework.title,
+          sentAt: new Date().toISOString(),
+          isRead: false
+        });
       });
-      commit(next, "Homework uploaded and parent notified.");
+      commit(next, "Homework uploaded and " + recipients.length + " parent" + (recipients.length === 1 ? "" : "s") + " notified.");
     }
     if (!file) return finish("");
     var reader = new FileReader();
@@ -805,8 +1159,8 @@
     for (var index = 0; index < statuses.length; index += 1) {
       var studentId = statuses[index].getAttribute("data-attendance-student");
       var status = statuses[index].value;
-      if (!classHasStudent(clazz, studentId) || !["Present", "Absent", "Late"].includes(status)) {
-        return toast("Choose Present, Absent, or Late for every student in this class.", "error");
+      if (!classHasStudent(clazz, studentId) || !["Present", "Absent", "Late", "Leave"].includes(status)) {
+        return toast("Choose Present, Absent, Late, or Leave for every student in this class.", "error");
       }
       records.push({ studentId: studentId, status: status });
     }
@@ -826,13 +1180,51 @@
     var percent = Number(marks) / Number(total) * 100;
     if (percent >= 90) return "A+";
     if (percent >= 80) return "A";
+    if (percent >= 75) return "B+";
     if (percent >= 70) return "B";
     if (percent >= 60) return "C";
     if (percent >= 50) return "D";
     return "F";
   }
 
+  function validateResultsForm(form, requireFilled) {
+    if (!form) return true;
+    var classId = form.querySelector('select[name="classId"]').value;
+    var activeRoster = Array.prototype.slice.call(form.querySelectorAll("[data-results-roster]")).find(function (section) {
+      return section.getAttribute("data-results-roster") === classId;
+    });
+    var errorCount = 0;
+    if (activeRoster) {
+      activeRoster.querySelectorAll("[data-result-marks]").forEach(function (marksInput) {
+        var studentId = marksInput.getAttribute("data-result-marks");
+        var totalInput = activeRoster.querySelector('[data-result-total="' + studentId + '"]');
+        var errEl = activeRoster.querySelector('[data-field-error="marks-' + studentId + '"]');
+        var raw = marksInput.value.trim();
+        var total = totalInput ? Number(totalInput.value) : 100;
+        var invalid = false;
+        var msg = "";
+        if (raw === "") {
+          if (requireFilled) { invalid = true; msg = "Enter marks between 0 and " + total + "."; }
+        } else {
+          var num = Number(raw);
+          if (!isFinite(num) || num < 0 || num > 100 || num > total) {
+            invalid = true;
+            msg = "Error: Marks must be between 0 and " + Math.min(100, total) + " (CHECK 0..100).";
+          }
+        }
+        marksInput.classList.toggle("is-invalid", invalid);
+        if (errEl) { errEl.hidden = !invalid; errEl.textContent = msg; }
+        if (invalid) errorCount += 1;
+      });
+    }
+    var submitBtn = form.querySelector("[data-results-submit]");
+    if (submitBtn) submitBtn.disabled = errorCount > 0;
+    showFormError(form, errorCount > 0 ? "Please fix " + errorCount + " validation error" + (errorCount === 1 ? "" : "s") + " before saving." : "");
+    return errorCount === 0;
+  }
+
   function saveResult(form) {
+    if (!validateResultsForm(form, true)) return;
     var classId = form.querySelector('select[name="classId"]').value;
     var term = form.querySelector('input[name="term"]').value.trim();
     var clazz = data.classes.find(function (row) { return row.id === classId; });
@@ -840,10 +1232,11 @@
       return section.getAttribute("data-results-roster") === classId;
     });
     var students = clazz ? classStudents(clazz) : [];
-    if (!canManageClass(clazz) || !term || !selectedRoster || !students.length) return toast("Choose an assigned class, assessment term, and enrolled students.", "error");
+    if (!canManageClass(clazz) || !term || !selectedRoster || !students.length) {
+      return showFormError(form, "Enter an assessment term and select a class with enrolled students.");
+    }
     var marksFields = Array.prototype.slice.call(selectedRoster.querySelectorAll("[data-result-marks]"));
     var totalFields = Array.prototype.slice.call(selectedRoster.querySelectorAll("[data-result-total]"));
-    if (marksFields.length !== students.length || totalFields.length !== students.length) return toast("The selected class roster is unavailable. Refresh and try again.", "error");
     var records = [];
     for (var index = 0; index < students.length; index += 1) {
       var student = students[index];
@@ -851,8 +1244,8 @@
       var totalField = totalFields.find(function (input) { return input.getAttribute("data-result-total") === student.id; });
       var marks = marksField ? Number(marksField.value) : NaN;
       var total = totalField ? Number(totalField.value) : NaN;
-      if (!classHasStudent(clazz, student.id) || !isFinite(marks) || !isFinite(total) || total <= 0 || marks < 0 || marks > total) {
-        return toast("Enter valid marks for every student. Marks cannot exceed the total.", "error");
+      if (!classHasStudent(clazz, student.id) || !isFinite(marks) || !isFinite(total) || total <= 0 || total > 100 || marks < 0 || marks > total) {
+        return validateResultsForm(form, true);
       }
       records.push({ studentId: student.id, marks: marks, total: total, grade: grade(marks, total) });
     }
@@ -880,19 +1273,239 @@
 
   function saveBilling(form) {
     var item = values(form);
-    var amount = Number(item.amount);
-    if (!item.title.trim() || !isFinite(amount) || amount <= 0) return toast("Enter an invoice title and a positive amount.", "error");
+    var amountDue = Number(item.amount);
+    var amountPaid = Number(item.amountPaid || 0);
+    if (!String(item.title || "").trim()) return showFormError(form, "Enter an invoice title.");
+    if (!isFinite(amountDue) || amountDue <= 0) return showFormError(form, "Amount due must be greater than 0 PKR.");
+    if (!isFinite(amountPaid) || amountPaid < 0 || amountPaid > amountDue) return showFormError(form, "Initial paid amount must be between 0 and " + amountDue + " PKR.");
+    showFormError(form, "");
     var next = JSON.parse(JSON.stringify(data));
-    next.billing.push({ id: window.PortalStorage.makeId("bill"), studentId: item.studentId, title: item.title.trim(), amount: amount, dueDate: item.dueDate, status: item.status });
-    commit(next, "Invoice saved.");
+    var bill = {
+      id: window.PortalStorage.makeId("bill"),
+      studentId: item.studentId,
+      title: item.title.trim(),
+      amount: amountDue,
+      amountDue: amountDue,
+      amountPaid: amountPaid,
+      dueDate: item.dueDate,
+      status: "Unpaid"
+    };
+    bill.status = window.PortalData.computeFeeStatus(bill, today());
+    next.billing.push(bill);
+    commit(next, "Invoice saved (" + bill.status + ").");
+  }
+
+  function savePaymentForm(form) {
+    var item = values(form);
+    var payAmount = Number(item.amount);
+    var next = JSON.parse(JSON.stringify(data));
+    var invoice = next.billing.find(function (row) { return row.id === item.billId; });
+    if (!invoice) return showFormError(form, "This invoice is no longer available.");
+    var balance = window.PortalData.feeBalance(invoice);
+    if (!isFinite(payAmount) || payAmount <= 0) {
+      return showFormError(form, "Error: Payment must be a positive amount (CHECK >= 0).");
+    }
+    if (payAmount > balance) {
+      return showFormError(form, "Error: Payment exceeds remaining balance of " + window.PortalUI.money(balance) + ".");
+    }
+    invoice.amountDue = window.PortalData.feeDue(invoice);
+    invoice.amount = invoice.amountDue;
+    invoice.amountPaid = window.PortalData.feePaid(invoice) + payAmount;
+    invoice.status = window.PortalData.computeFeeStatus(invoice, today());
+    invoice.paidAt = new Date().toISOString();
+    invoice.paymentMethod = "1Bill / KuickPay";
+    activeModal = null;
+    var rem = window.PortalData.feeBalance(invoice);
+    commit(next, "Recorded " + window.PortalUI.money(payAmount) + " · Status: " + invoice.status + (rem > 0 ? " (" + window.PortalUI.money(rem) + " remaining)" : "") + ".");
   }
 
   function saveCircular(form) {
     var item = values(form);
-    if (!item.title.trim() || !item.body.trim()) return toast("Add a title and details before publishing.", "error");
+    if (!String(item.title || "").trim()) return showFormError(form, "Title is required before publishing a circular or event.");
+    if (!String(item.body || "").trim()) return showFormError(form, "Details are required before publishing.");
+    showFormError(form, "");
     var next = JSON.parse(JSON.stringify(data));
     next.circulars.unshift({ id: window.PortalStorage.makeId("circ"), type: item.type, title: item.title.trim(), date: item.date, body: item.body.trim() });
     commit(next, item.type + " published to the parent portal.");
+  }
+
+  function saveStudentCrud(form) {
+    var item = values(form);
+    if (!String(item.name || "").trim() || !String(item.rollNumber || "").trim()) return toast("Enter student name and roll number.", "error");
+    var next = JSON.parse(JSON.stringify(data));
+    if (item.id) {
+      var existing = next.children.find(function (s) { return s.id === item.id; });
+      if (!existing) return;
+      existing.name = item.name.trim();
+      existing.grade = item.grade.trim();
+      existing.section = item.section.trim();
+      existing.rollNumber = item.rollNumber.trim();
+      existing.dateOfBirth = item.dateOfBirth;
+      window.PortalAdmin.clearEditing();
+      return commit(next, "Student record updated.");
+    }
+    var newId = window.PortalStorage.makeId("student");
+    var pid = item.parentId || "parent-1";
+    next.children.push({
+      id: newId,
+      parentId: pid,
+      name: item.name.trim(),
+      grade: item.grade.trim(),
+      section: item.section.trim(),
+      rollNumber: item.rollNumber.trim(),
+      dateOfBirth: item.dateOfBirth || "2015-05-01"
+    });
+    if (!Array.isArray(next.parentStudents)) next.parentStudents = [];
+    if (pid) next.parentStudents.push({ parentId: pid, studentId: newId, relationship: item.relationship || "Guardian" });
+    commit(next, "Student added and linked to parent account.");
+  }
+
+  function saveTeacherCrud(form) {
+    var item = values(form);
+    if (!String(item.name || "").trim() || !String(item.email || "").trim()) return toast("Enter teacher name and email.", "error");
+    var next = JSON.parse(JSON.stringify(data));
+    if (!Array.isArray(next.teachers)) next.teachers = [];
+    if (!Array.isArray(next.users)) next.users = [];
+    var email = item.email.trim().toLowerCase();
+    if (item.id) {
+      var existing = next.teachers.find(function (t) { return t.id === item.id; });
+      if (!existing) return;
+      var oldName = existing.name;
+      existing.name = item.name.trim();
+      existing.email = email;
+      existing.subjectSpecialty = item.subjectSpecialty.trim();
+      next.classes.forEach(function (c) { if (c.teacher === oldName) c.teacher = existing.name; });
+      var user = next.users.find(function (u) { return u.id === existing.userId; });
+      if (user) {
+        user.fullName = existing.name;
+        user.email = email;
+        if (item.password && item.password.trim()) user.passwordHash = window.PortalData.hashPassword(item.password.trim(), user.id);
+      }
+      window.PortalAdmin.clearEditing();
+      return commit(next, "Teacher record updated.");
+    }
+    var uid = window.PortalStorage.makeId("user");
+    var tid = window.PortalStorage.makeId("teacher");
+    next.users.push({ id: uid, fullName: item.name.trim(), email: email, passwordHash: window.PortalData.hashPassword(item.password || "sedna123", uid), role: "teacher", createdAt: today() });
+    next.teachers.push({ id: tid, userId: uid, name: item.name.trim(), email: email, subjectSpecialty: item.subjectSpecialty.trim() });
+    commit(next, "Teacher account created with hashed password.");
+  }
+
+  function saveParentCrud(form) {
+    var item = values(form);
+    if (!String(item.name || "").trim() || !String(item.email || "").trim()) return toast("Enter parent name and email.", "error");
+    var next = JSON.parse(JSON.stringify(data));
+    if (!Array.isArray(next.parents)) next.parents = [];
+    if (!Array.isArray(next.users)) next.users = [];
+    var email = item.email.trim().toLowerCase();
+    if (item.id) {
+      var existing = next.parents.find(function (p) { return p.id === item.id; });
+      if (!existing) return;
+      existing.name = item.name.trim();
+      existing.email = email;
+      existing.phone = item.phone.trim();
+      if (next.parent && next.parent.id === existing.id) { next.parent.name = existing.name; next.parent.email = existing.email; next.parent.phone = existing.phone; }
+      var user = next.users.find(function (u) { return u.id === existing.userId; });
+      if (user) {
+        user.fullName = existing.name;
+        user.email = email;
+        if (item.password && item.password.trim()) user.passwordHash = window.PortalData.hashPassword(item.password.trim(), user.id);
+      }
+      window.PortalAdmin.clearEditing();
+      return commit(next, "Parent account updated.");
+    }
+    var uid = window.PortalStorage.makeId("user");
+    var pid = window.PortalStorage.makeId("parent");
+    next.users.push({ id: uid, fullName: item.name.trim(), email: email, passwordHash: window.PortalData.hashPassword(item.password || "sedna123", uid), role: "parent", createdAt: today() });
+    next.parents.push({ id: pid, userId: uid, name: item.name.trim(), email: email, phone: item.phone.trim() });
+    commit(next, "Parent account created with hashed password.");
+  }
+
+  function saveClassCrud(form) {
+    var item = values(form);
+    if (!String(item.className || "").trim() || !String(item.subject || "").trim()) return toast("Enter grade/class name and subject.", "error");
+    var checkedIds = Array.prototype.slice.call(form.querySelectorAll('input[name="studentIds"]:checked')).map(function (cb) { return cb.value; });
+    var next = JSON.parse(JSON.stringify(data));
+    var tObj = (next.teachers || []).find(function (t) { return t.name === item.teacher; });
+    if (item.id) {
+      var existing = next.classes.find(function (c) { return c.id === item.id; });
+      if (!existing) return;
+      existing.className = item.className.trim();
+      existing.section = item.section.trim();
+      existing.academicYear = item.academicYear.trim();
+      existing.subject = item.subject.trim();
+      existing.teacher = item.teacher;
+      existing.teacherId = tObj ? tObj.id : "";
+      existing.schedule = String(item.schedule || "").trim();
+      existing.studentIds = checkedIds;
+      existing.studentId = checkedIds[0] || "";
+      window.PortalAdmin.clearEditing();
+      return commit(next, "Class updated.");
+    }
+    next.classes.push({
+      id: window.PortalStorage.makeId("class"),
+      className: item.className.trim(),
+      section: item.section.trim(),
+      academicYear: item.academicYear.trim() || "2026-2027",
+      subject: item.subject.trim(),
+      teacherId: tObj ? tObj.id : "",
+      teacher: item.teacher,
+      schedule: String(item.schedule || "").trim() || "Mon, Wed · 10:00 AM",
+      studentId: checkedIds[0] || "",
+      studentIds: checkedIds
+    });
+    commit(next, "Class saved (" + item.className.trim() + ", Section " + item.section.trim() + ").");
+  }
+
+  function saveParentLink(form) {
+    var item = values(form);
+    if (!item.parentId || !item.studentId) return;
+    var next = JSON.parse(JSON.stringify(data));
+    if (!Array.isArray(next.parentStudents)) next.parentStudents = [];
+    var existing = next.parentStudents.find(function (row) { return row.parentId === item.parentId && row.studentId === item.studentId; });
+    if (existing) {
+      existing.relationship = item.relationship || "Guardian";
+      return commit(next, "Parent-child relationship updated.");
+    }
+    next.parentStudents.push({ parentId: item.parentId, studentId: item.studentId, relationship: item.relationship || "Guardian" });
+    var stu = next.children.find(function (s) { return s.id === item.studentId; });
+    if (stu && !stu.parentId) stu.parentId = item.parentId;
+    commit(next, "Student linked to parent account.");
+  }
+
+  function executeDelete(recordType, recordId) {
+    var next = JSON.parse(JSON.stringify(data));
+    if (recordType === "student") {
+      next.children = next.children.filter(function (s) { return s.id !== recordId; });
+      next.parentStudents = (next.parentStudents || []).filter(function (row) { return row.studentId !== recordId; });
+      next.classes.forEach(function (c) {
+        c.studentIds = (c.studentIds || []).filter(function (id) { return id !== recordId; });
+        if (c.studentId === recordId) c.studentId = c.studentIds[0] || "";
+      });
+      next.attendance = next.attendance.filter(function (a) { return a.studentId !== recordId; });
+      next.results = next.results.filter(function (r) { return r.studentId !== recordId; });
+      next.billing = next.billing.filter(function (b) { return b.studentId !== recordId; });
+      next.notifications = next.notifications.filter(function (n) { return n.studentId !== recordId; });
+    } else if (recordType === "teacher") {
+      var t = (next.teachers || []).find(function (row) { return row.id === recordId; });
+      next.teachers = (next.teachers || []).filter(function (row) { return row.id !== recordId; });
+      if (t && t.userId) next.users = (next.users || []).filter(function (u) { return u.id !== t.userId; });
+    } else if (recordType === "parent") {
+      var p = (next.parents || []).find(function (row) { return row.id === recordId; });
+      next.parents = (next.parents || []).filter(function (row) { return row.id !== recordId; });
+      next.parentStudents = (next.parentStudents || []).filter(function (row) { return row.parentId !== recordId; });
+      if (p && p.userId) next.users = (next.users || []).filter(function (u) { return u.id !== p.userId; });
+    } else if (recordType === "class") {
+      next.classes = next.classes.filter(function (c) { return c.id !== recordId; });
+      next.homework = next.homework.filter(function (h) { return h.classId !== recordId; });
+      next.attendance = next.attendance.filter(function (a) { return a.classId !== recordId; });
+      next.results = next.results.filter(function (r) { return r.classId !== recordId; });
+    } else if (recordType === "circular") {
+      next.circulars = next.circulars.filter(function (c) { return c.id !== recordId; });
+    }
+    window.PortalAdmin.clearEditing();
+    activeModal = null;
+    commit(next, "Record deleted permanently.");
   }
 
   function saveMessage(form) {
@@ -919,17 +1532,19 @@
   function submit(event) {
     var form = event.target;
     if (!form || !form.id) return;
-    if (form.id === "login-form") {
-      event.preventDefault();
-      var choice = form.querySelector('input[name="login-role"]:checked');
-      changeRole(choice ? choice.value : "parent");
-      toast("Signed in to SEDNA");
-    } else if (form.id === "homework-form") { event.preventDefault(); saveHomework(form); }
+    if (form.id === "login-form") { event.preventDefault(); authenticateLogin(form); }
+    else if (form.id === "homework-form") { event.preventDefault(); saveHomework(form); }
     else if (form.id === "attendance-form") { event.preventDefault(); saveAttendance(form); }
     else if (form.id === "results-form") { event.preventDefault(); saveResult(form); }
     else if (form.id === "billing-form") { event.preventDefault(); saveBilling(form); }
+    else if (form.id === "payment-form") { event.preventDefault(); savePaymentForm(form); }
     else if (form.id === "circular-form") { event.preventDefault(); saveCircular(form); }
     else if (form.id === "message-form") { event.preventDefault(); saveMessage(form); }
+    else if (form.id === "student-crud-form") { event.preventDefault(); saveStudentCrud(form); }
+    else if (form.id === "teacher-crud-form") { event.preventDefault(); saveTeacherCrud(form); }
+    else if (form.id === "parent-crud-form") { event.preventDefault(); saveParentCrud(form); }
+    else if (form.id === "class-crud-form") { event.preventDefault(); saveClassCrud(form); }
+    else if (form.id === "parent-link-form") { event.preventDefault(); saveParentLink(form); }
   }
 
   function action(target) {
@@ -989,9 +1604,18 @@
     }
     if (name === "switch-role") return changeRole(target.getAttribute("data-role") || (role === "parent" ? "teacher" : "parent"));
     if (name === "switch-child") {
-      childId = target.getAttribute("data-child-id") || childId;
+      var nextChildId = target.getAttribute("data-child-id") || childId;
       window.PortalParent.setChildMenuOpen(false);
       document.body.classList.remove("mobile-nav-open");
+      if (nextChildId === childId && mountedRole === "parent") {
+        syncChildChrome();
+        return;
+      }
+      childId = nextChildId;
+      if (role === "parent" && mountedRole === "parent") {
+        syncChildChrome();
+        return updateInPlace(false, "child");
+      }
       return render();
     }
     if (name === "toggle-child-menu") {
@@ -1006,6 +1630,33 @@
       return render();
     }
     if (name === "open-payment") return openModal("payment", { id: target.getAttribute("data-bill-id") });
+    if (name === "confirm-delete") {
+      return openModal("delete", {
+        recordType: target.getAttribute("data-record-type") || "",
+        id: target.getAttribute("data-record-id") || "",
+        label: target.getAttribute("data-record-label") || ""
+      });
+    }
+    if (name === "execute-delete") {
+      return executeDelete(target.getAttribute("data-record-type") || "", target.getAttribute("data-record-id") || "");
+    }
+    if (name === "edit-record") {
+      window.PortalAdmin.setEditing(target.getAttribute("data-record-type"), target.getAttribute("data-record-id"));
+      return updateInPlace(false, "panel");
+    }
+    if (name === "cancel-edit") {
+      window.PortalAdmin.clearEditing();
+      return updateInPlace(false, "panel");
+    }
+    if (name === "unlink-parent-student") {
+      var pId = target.getAttribute("data-parent-id");
+      var sId = target.getAttribute("data-student-id");
+      var unlinked = JSON.parse(JSON.stringify(data));
+      unlinked.parentStudents = (unlinked.parentStudents || []).filter(function (row) {
+        return !(row.parentId === pId && row.studentId === sId);
+      });
+      return commit(unlinked, "Parent-child link removed.");
+    }
     if (name === "open-message" || name === "open-help") {
       document.body.classList.remove("mobile-nav-open");
       var hiddenSidebar = document.querySelector(".sidebar");
@@ -1021,6 +1672,9 @@
       var reset = window.PortalStorage.resetData({ origin: tabId });
       if (!reset) return;
       data = reset;
+      activeParentId = (data.parents && data.parents[0] && data.parents[0].id) || (data.parent && data.parent.id) || "parent-1";
+      activeTeacher = (data.teachers && data.teachers[0] && data.teachers[0].name) || "Ms. Sana Malik";
+      window.PortalAdmin.clearEditing();
       childId = data.children[0] ? data.children[0].id : "";
       parentPage = "dashboard";
       adminTab = "overview";
@@ -1034,8 +1688,12 @@
     if (name === "record-payment") {
       var billId = target.getAttribute("data-bill-id");
       var nextPayment = JSON.parse(JSON.stringify(data));
-      var invoice = nextPayment.billing.find(function (item) { return item.id === billId && item.status === "Unpaid"; });
-      if (!invoice) { activeModal = null; render(); return toast("This invoice is no longer unpaid.", "warning"); }
+      var invoice = nextPayment.billing.find(function (item) { return item.id === billId && window.PortalData.feeBalance(item) > 0; });
+      if (!invoice) { activeModal = null; render(); return toast("This invoice is already paid in full.", "warning"); }
+      var dueAmount = window.PortalData.feeDue(invoice);
+      invoice.amountDue = dueAmount;
+      invoice.amount = dueAmount;
+      invoice.amountPaid = dueAmount;
       invoice.status = "Paid";
       invoice.paidAt = new Date().toISOString();
       invoice.paymentMethod = "1Bill / KuickPay";
@@ -1049,7 +1707,7 @@
     }
     if (name === "toggle-notification-filter") {
       window.PortalParent.toggleNotificationFilter();
-      return updateInPlace(false);
+      return updateInPlace(false, "panel");
     }
     if (name === "mark-notification-read") {
       var notificationId = target.getAttribute("data-notification-id");
@@ -1061,6 +1719,8 @@
     }
     if (name === "logout") {
       role = "";
+      sessionToken = "";
+      window.PortalAdmin.clearEditing();
       parentPage = "dashboard";
       window.location.hash = "";
       render();
@@ -1068,7 +1728,7 @@
     }
     if (name === "mark-all-read") {
       var marked = JSON.parse(JSON.stringify(data));
-      marked.notifications.forEach(function (item) { if (item.parentId === marked.parent.id) item.isRead = true; });
+      marked.notifications.forEach(function (item) { if (item.parentId === activeParentId) item.isRead = true; });
       return commit(marked, "All notifications marked as read.");
     }
     if (name === "open-homework") {
@@ -1081,6 +1741,14 @@
       if (notice) commit(next, "Homework opened; notification marked as read.");
       else render();
       return;
+    }
+    if (name === "toggle-homework-status") {
+      var hwId = target.getAttribute("data-homework-id");
+      var nextHw = JSON.parse(JSON.stringify(data));
+      var hw = nextHw.homework.find(function (item) { return item.id === hwId; });
+      if (!hw) return;
+      hw.status = hw.status === "Submitted" ? "Pending" : "Submitted";
+      return commit(nextHw, hw.status === "Submitted" ? "Assignment marked as submitted." : "Assignment marked as pending.");
     }
     if (name === "preview-file") {
       return openModal("preview", { id: target.getAttribute("data-homework-id") });
@@ -1163,10 +1831,20 @@
       return updateInPlace(true);
     }
     var subtab = event.target.closest("[data-parent-subtab]");
-    if (subtab) { window.PortalParent.setSubtab(subtab.getAttribute("data-parent-subtab")); return updateInPlace(false); }
+    if (subtab) { window.PortalParent.setSubtab(subtab.getAttribute("data-parent-subtab")); return updateInPlace(false, "panel"); }
+    var adminSubtab = event.target.closest("[data-admin-subtab]");
+    if (adminSubtab) { window.PortalAdmin.setManageSubtab(adminSubtab.getAttribute("data-admin-subtab")); return updateInPlace(false, "panel"); }
     var filter = event.target.closest("[data-circular-filter]");
-    if (filter) { window.PortalParent.setCircularFilter(filter.getAttribute("data-circular-filter")); return updateInPlace(false); }
-    if (event.target.closest(".toast-close")) document.getElementById("toast-region").innerHTML = "";
+    if (filter) { window.PortalParent.setCircularFilter(filter.getAttribute("data-circular-filter")); return updateInPlace(false, "panel"); }
+  });
+
+  root.addEventListener("input", function (event) {
+    var form = event.target && event.target.form;
+    if (!form) return;
+    if (form.id === "results-form") validateResultsForm(form, false);
+    else if (form.id === "login-form" || form.id === "circular-form" || form.id === "billing-form" || form.id === "payment-form" || form.id === "homework-form") {
+      showFormError(form, "");
+    }
   });
 
   root.addEventListener("wheel", function (event) {
@@ -1239,10 +1917,24 @@
   });
 
   root.addEventListener("change", function (event) {
-    if (event.target.name === "login-role") return render();
+    if (event.target.name === "login-role") {
+      var selectedRole = event.target.value;
+      var meta = loginMeta(selectedRole);
+      root.querySelectorAll(".role-option").forEach(function (label) {
+        var input = label.querySelector('input[name="login-role"]');
+        label.classList.toggle("selected", Boolean(input && input.value === selectedRole));
+      });
+      var emailInput = document.getElementById("login-email");
+      if (emailInput) emailInput.value = meta.email;
+      var accountName = document.getElementById("login-account-name");
+      if (accountName) accountName.textContent = meta.person;
+      var submitLabel = document.getElementById("login-submit-label");
+      if (submitLabel) submitLabel.textContent = meta.cta;
+      return;
+    }
     if (event.target.hasAttribute("data-teacher-class")) {
       teacherClassId = event.target.value;
-      return updateInPlace(false);
+      return updateInPlace(false, "panel");
     }
     if (event.target.name === "classId") {
       teacherClassId = event.target.value;
@@ -1264,6 +1956,7 @@
   });
 
   document.addEventListener("click", function (event) {
+    if (event.target.closest(".toast-close")) { dismissToast(); return; }
     if (event.target.closest("[data-account-menu]") || event.target.closest("[data-account-toggle]")) return;
     var menu = document.querySelector("[data-account-menu]");
     var toggle = document.querySelector("[data-account-toggle]");
@@ -1300,6 +1993,7 @@
     var visible = moveRailBubble(true);
     lastNavState.visible = visible;
     lastNavState.isMobile = window.matchMedia("(max-width: 767px)").matches;
+    syncSubtabIndicator(false);
   });
   window.addEventListener("portal:remote-update", function (event) {
     var detail = event.detail || {};
@@ -1308,8 +2002,15 @@
     if (change.id && change.id === lastSyncId) return;
     data = detail.data;
     lastSyncId = change.id || lastSyncId;
-    if (!data.children.some(function (item) { return item.id === childId; })) childId = data.children[0] ? data.children[0].id : "";
-    render();
+    var scopedChildren = window.PortalParent.linkedChildren(data, activeParentId);
+    if (!scopedChildren.some(function (item) { return item.id === childId; })) childId = scopedChildren[0] ? scopedChildren[0].id : "";
+    if (role && mountedRole === role) {
+      syncChildChrome();
+      updateInPlace(false, "panel");
+      flashSynced();
+    } else {
+      render();
+    }
     if (role === "parent") toast(change.message ? change.message + " Your portal is up to date." : "Portal data synced from another tab.");
     else if (change.origin !== tabId) toast("Portal data synced from another tab.");
   });
