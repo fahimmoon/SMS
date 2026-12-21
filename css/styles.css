@@ -184,7 +184,8 @@ textarea:focus-visible, [tabindex="0"]:focus-visible {
   border-radius: 0;
   box-shadow: none;
 }
-.brand-crest { display: block; width: 100%; height: 100%; object-fit: contain; }
+.brand-crest { display: block; width: 100%; height: 100%; object-fit: contain; opacity: 1; transition: opacity 220ms var(--ease-out); }
+.brand-crest.is-loading { opacity: 0; }
 .brand-text { display: grid; line-height: 1.2; }
 .brand-text strong { font-size: var(--text-base); font-weight: 600; }
 .brand-text small { margin-top: 2px; color: var(--color-muted-foreground); font-size: var(--text-xs); }
@@ -1354,7 +1355,8 @@ input.is-invalid, select.is-invalid, textarea.is-invalid { border-color: var(--c
 .login-aside { position: relative; display: grid; height: 100%; min-height: 0; place-items: center; overflow: hidden; padding: clamp(1.5rem, 3.5vw, 3.5rem); background: #162d4c; border-right: 2px solid var(--color-gold); }
 .login-crest-stage { position: relative; display: grid; width: min(368px, 74%, 54vh); aspect-ratio: 1; place-items: center; transform: translateY(-2%); }
 .login-crest-stage::before { position: absolute; inset: -20px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 50%; pointer-events: none; animation: crest-ring-in 520ms var(--ease-out) 80ms both; content: ""; }
-.login-crest-only { position: relative; z-index: 1; display: block; width: 84%; height: auto; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 16px 32px rgba(4, 24, 42, 0.28)); animation: crest-reveal 440ms var(--ease-out) both; }
+.login-crest-only { position: relative; z-index: 1; display: block; width: 84%; height: auto; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 16px 32px rgba(4, 24, 42, 0.28)); opacity: 1; transition: opacity 260ms var(--ease-out), transform 320ms var(--ease-out); animation: crest-reveal 440ms var(--ease-out) both; }
+.login-crest-only.is-loading { opacity: 0; transform: scale(0.96); animation: none; }
 .login-main { display: grid; height: 100%; min-height: 0; place-items: center; overflow: hidden; padding: clamp(0.75rem, 2vh, 2rem) clamp(1.25rem, 3vw, 2.5rem); background: transparent; }
 .login-card { position: relative; z-index: 1; width: min(100%, 448px); overflow: hidden; padding: clamp(1.5rem, 2.8vh, 2rem); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); box-shadow: var(--shadow-popover); animation: login-card-enter 360ms var(--ease-out) 40ms both; }
 .login-card-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }

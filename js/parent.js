@@ -49,7 +49,7 @@
 
   function brandMark(size) {
     var px = size || 44;
-    return '<img class="brand-crest" src="assets/school-crest.png" alt="School crest" width="' + px + '" height="' + px + '" decoding="async">';
+    return '<img class="brand-crest" src="assets/school-crest-sm.png" alt="School crest" width="' + px + '" height="' + px + '" fetchpriority="high" decoding="async">';
   }
 
   function statusBadge(status) {

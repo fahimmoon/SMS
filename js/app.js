@@ -368,7 +368,7 @@
     return `<section class="login-layout">
       <div class="login-aside">
         <div class="login-crest-stage">
-          <img class="login-crest-only" src="assets/school-crest.png" alt="Sedna Education System official school crest" width="340" height="340" decoding="async">
+          <img class="login-crest-only" src="assets/school-crest.png" alt="Sedna Education System official school crest" width="340" height="340" fetchpriority="high" decoding="async">
         </div>
       </div>
       <div class="login-main">
@@ -706,6 +706,14 @@
       role === "teacher" ? window.PortalTeacher.render(data, teacherTab, teacherClassId, activeTeacher) :
       role === "admin" ? window.PortalAdmin.render(data, adminTab, teacherClassId) : loginView();
     root.innerHTML = view + modalView();
+    root.querySelectorAll(".login-crest-only, .brand-crest").forEach(function (img) {
+      if (!img.complete) {
+        img.classList.add("is-loading");
+        var done = function () { img.classList.remove("is-loading"); };
+        img.addEventListener("load", done, { once: true });
+        img.addEventListener("error", done, { once: true });
+      }
+    });
     mountedRole = role;
     var railNav = root.querySelector(".admin-side-nav, .main-nav");
     var nextIndex = -1;
