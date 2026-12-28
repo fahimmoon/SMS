@@ -1032,13 +1032,13 @@
     role = next;
     sessionToken = window.PortalStorage.makeId("tok");
     if (next === "parent") {
-      var pMatch = accountUser ? (data.parents || []).find(function (p) { return p.email.toLowerCase() === accountUser.email.toLowerCase(); }) : null;
+      var pMatch = accountUser ? (data.parents || []).find(function (p) { return String(p.email || "").toLowerCase() === String(accountUser.email || "").toLowerCase(); }) : null;
       activeParentId = pMatch ? pMatch.id : (data.parents && data.parents[0] ? data.parents[0].id : "parent-1");
       var kids = window.PortalParent.linkedChildren(data, activeParentId);
       childId = kids[0] ? kids[0].id : "";
     }
     if (next === "teacher") {
-      var tMatch = accountUser ? (data.teachers || []).find(function (t) { return t.email.toLowerCase() === accountUser.email.toLowerCase(); }) : null;
+      var tMatch = accountUser ? (data.teachers || []).find(function (t) { return String(t.email || "").toLowerCase() === String(accountUser.email || "").toLowerCase(); }) : null;
       var defTeacher = tMatch || (data.teachers && data.teachers[0]) || { id: "teacher-1", name: window.PortalTeacher.name, email: window.PortalTeacher.email };
       activeTeacher = { id: defTeacher.id, name: defTeacher.name, email: defTeacher.email };
       teacherTab = "classes";
@@ -1261,6 +1261,10 @@
       showFormError(form, "Assignment title is required before uploading homework.");
       return;
     }
+    if (!String(formData.dueDate || "").trim()) {
+      showFormError(form, "Due date is required before uploading homework.");
+      return;
+    }
     if (file && file.size > 1048576) {
       showFormError(form, "The attachment exceeds the 1 MB limit.");
       return;
@@ -1449,9 +1453,11 @@
     var item = values(form);
     var amountDue = Number(item.amount);
     var amountPaid = Number(item.amountPaid || 0);
+    if (!String(item.studentId || "").trim()) return showFormError(form, "Select a student before creating an invoice.");
     if (!String(item.title || "").trim()) return showFormError(form, "Enter an invoice title.");
     if (!isFinite(amountDue) || amountDue <= 0) return showFormError(form, "Amount due must be greater than 0 PKR.");
     if (!isFinite(amountPaid) || amountPaid < 0 || amountPaid > amountDue) return showFormError(form, "Initial paid amount must be between 0 and " + amountDue + " PKR.");
+    if (!String(item.dueDate || "").trim()) return showFormError(form, "Due date is required.");
     showFormError(form, "");
     var next = JSON.parse(JSON.stringify(data));
     var bill = {
@@ -1783,6 +1789,14 @@
     } else if (recordType === "teacher") {
       var t = (next.teachers || []).find(function (row) { return row.id === recordId; });
       next.teachers = (next.teachers || []).filter(function (row) { return row.id !== recordId; });
+      if (t) {
+        (next.classes || []).forEach(function (c) {
+          if (c.teacherId === recordId || c.teacher === t.name) {
+            c.teacherId = "";
+            c.teacher = "Unassigned";
+          }
+        });
+      }
       if (t && t.userId) next.users = (next.users || []).filter(function (u) { return u.id !== t.userId; });
     } else if (recordType === "parent") {
       var p = (next.parents || []).find(function (row) { return row.id === recordId; });
@@ -1797,6 +1811,18 @@
     } else if (recordType === "circular") {
       next.circulars = next.circulars.filter(function (c) { return c.id !== recordId; });
     }
+    if (recordType === "parent" && activeParentId === recordId) {
+      activeParentId = next.parents && next.parents[0] ? next.parents[0].id : "";
+    }
+    if (recordType === "student" && childId === recordId) {
+      var remainingKids = window.PortalParent.linkedChildren(next, activeParentId);
+      childId = remainingKids[0] ? remainingKids[0].id : "";
+    }
+    if (recordType === "teacher" && activeTeacher && activeTeacher.id === recordId) {
+      var nextT = next.teachers && next.teachers[0];
+      activeTeacher = nextT ? { id: nextT.id, name: nextT.name, email: nextT.email } : null;
+    }
+    saveSession();
     window.PortalAdmin.clearEditing();
     activeModal = null;
     commit(next, "Record deleted permanently.");
@@ -1804,7 +1830,9 @@
 
   function saveMessage(form) {
     var item = values(form);
-    if (!item.studentId || !item.subject.trim() || !item.body.trim()) return toast("Add a subject and message before sending.", "error");
+    var subjectVal = String(item.subject || "").trim();
+    var bodyVal = String(item.body || "").trim();
+    if (!item.studentId || !subjectVal || !bodyVal) return toast("Add a subject and message before sending.", "error");
     var student = data.children.find(function (row) { return row.id === item.studentId; });
     if (!student) return toast("The selected student is no longer available.", "error");
     var next = JSON.parse(JSON.stringify(data));
@@ -1815,8 +1843,8 @@
       studentId: student.id,
       classId: item.classId,
       teacher: item.teacher,
-      subject: item.subject.trim(),
-      body: item.body.trim(),
+      subject: subjectVal,
+      body: bodyVal,
       sentAt: new Date().toISOString()
     });
     activeModal = null;
@@ -2318,19 +2346,21 @@
     }
     if (event.target.name === "classId") {
       teacherClassId = event.target.value;
-      if (event.target.form && event.target.form.id === "attendance-form") {
+      var changedFormId = event.target.form && event.target.form.getAttribute ? (event.target.form.getAttribute("id") || "") : "";
+      if (changedFormId === "attendance-form") {
         updateAttendanceRoster(event.target.form);
         updateAttendanceHistory(event.target.form);
-      } else if (event.target.form && event.target.form.id === "results-form") {
+      } else if (changedFormId === "results-form") {
         updateResultsRoster(event.target.form);
       }
       return;
     }
-    if (event.target.name === "date" && event.target.form && event.target.form.id === "attendance-form") {
+    var targetFormId = event.target.form && event.target.form.getAttribute ? (event.target.form.getAttribute("id") || "") : "";
+    if (event.target.name === "date" && targetFormId === "attendance-form") {
       updateAttendanceRoster(event.target.form);
       return;
     }
-    if (event.target.name === "term" && event.target.form && event.target.form.id === "results-form") {
+    if (event.target.name === "term" && targetFormId === "results-form") {
       prefillResultMarks(event.target.form);
     }
   });

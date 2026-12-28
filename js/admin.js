@@ -115,7 +115,7 @@
       var attended = attendance.filter(function (item) { return item.status === "Present" || item.status === "Late"; }).length;
       var attendancePercent = attendance.length ? Math.round(attended / attendance.length * 100) : null;
       var latestResult = data.results.slice().reverse().find(function (item) { return item.classId === clazz.id; });
-      var lastAttendance = attendance.slice().sort(function (a, b) { return b.date.localeCompare(a.date); })[0];
+      var lastAttendance = attendance.slice().sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); })[0];
       var studentPills = students.length
         ? '<div class="admin-roster-pills" aria-label="Enrolled students">' + students.map(function (item) {
           return '<span class="roster-pill"><span class="roster-pill-initials" aria-hidden="true">' + PortalUI.escape(initials(item.name)) + '</span><span>' + PortalUI.escape(item.name) + '</span></span>';
@@ -193,7 +193,7 @@
   function attendanceHistory(data, classes, selectedClassId) {
     var sections = classes.map(function (clazz) {
       var records = data.attendance.filter(function (record) { return record.classId === clazz.id; }).slice().sort(function (a, b) {
-        return b.date.localeCompare(a.date) || String(a.studentId).localeCompare(String(b.studentId));
+        return String(b.date || "").localeCompare(String(a.date || "")) || String(a.studentId || "").localeCompare(String(b.studentId || ""));
       });
       var dates = Array.from(new Set(records.map(function (record) { return record.date; }))).sort(function (a, b) { return b.localeCompare(a); });
       var students = classStudents(data, clazz);
@@ -403,7 +403,7 @@
   function billingView(data) {
     var todayKey = PortalUI.today();
     var students = studentOptions(data, data.children[0] ? data.children[0].id : "");
-    var rows = data.billing.slice().sort(function (a, b) { return b.dueDate.localeCompare(a.dueDate); }).map(function (bill) {
+    var rows = (data.billing || []).slice().sort(function (a, b) { return String(b.dueDate || "").localeCompare(String(a.dueDate || "")); }).map(function (bill) {
       var student = data.children.find(function (item) { return item.id === bill.studentId; });
       var due = window.PortalData.feeDue(bill);
       var paidAmt = window.PortalData.feePaid(bill);

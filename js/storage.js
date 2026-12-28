@@ -189,6 +189,24 @@
       data.schemaVersion = 7;
       changed = true;
     }
+    if (Number(data.schemaVersion || 1) < 8) {
+      var v8Starter = window.PortalData.createStarterData();
+      if (!Array.isArray(data.users)) data.users = [];
+      ["user-teacher-3", "user-teacher-4", "user-teacher-5"].forEach(function (uid) {
+        var seedUser = v8Starter.users.find(function (u) { return u.id === uid; });
+        if (seedUser && !data.users.some(function (u) { return u.id === uid || String(u.email || "").toLowerCase() === seedUser.email; })) {
+          data.users.push(copy(seedUser));
+        }
+      });
+      (data.teachers || []).forEach(function (t) {
+        if (!t.userId && t.email) {
+          var uMatch = data.users.find(function (u) { return String(u.email || "").toLowerCase() === String(t.email).toLowerCase(); });
+          if (uMatch) t.userId = uMatch.id;
+        }
+      });
+      data.schemaVersion = 8;
+      changed = true;
+    }
     return changed;
   }
 

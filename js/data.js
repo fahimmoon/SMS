@@ -71,6 +71,9 @@
       { id: "user-parent-2", fullName: "Tariq Raza", email: "tariq.raza@sedna.edu", passwordHash: hashPassword(defaultPass, "p2"), role: "parent", createdAt: dateOffset(-85) },
       { id: "user-teacher-1", fullName: "Ms. Sana Malik", email: "sana.malik@sedna.edu", passwordHash: hashPassword(defaultPass, "t1"), role: "teacher", createdAt: dateOffset(-120) },
       { id: "user-teacher-2", fullName: "Mr. Bilal Ahmed", email: "bilal.teacher@sedna.edu", passwordHash: hashPassword(defaultPass, "t2"), role: "teacher", createdAt: dateOffset(-110) },
+      { id: "user-teacher-3", fullName: "Ms. Hira Shah", email: "hira.shah@sedna.edu", passwordHash: hashPassword(defaultPass, "t3"), role: "teacher", createdAt: dateOffset(-105) },
+      { id: "user-teacher-4", fullName: "Ms. Nida Hassan", email: "nida.hassan@sedna.edu", passwordHash: hashPassword(defaultPass, "t4"), role: "teacher", createdAt: dateOffset(-100) },
+      { id: "user-teacher-5", fullName: "Mr. Usman Raza", email: "usman.raza@sedna.edu", passwordHash: hashPassword(defaultPass, "t5"), role: "teacher", createdAt: dateOffset(-95) },
       { id: "user-admin-1", fullName: "Bilal Ahmed", email: "bilal.ahmed@sedna.edu", passwordHash: hashPassword(defaultPass, "a1"), role: "admin", createdAt: dateOffset(-180) }
     ];
     var parents = [
@@ -80,12 +83,12 @@
     var teachers = [
       { id: "teacher-1", userId: "user-teacher-1", name: "Ms. Sana Malik", email: "sana.malik@sedna.edu", subjectSpecialty: "Mathematics" },
       { id: "teacher-2", userId: "user-teacher-2", name: "Mr. Bilal Ahmed", email: "bilal.teacher@sedna.edu", subjectSpecialty: "English" },
-      { id: "teacher-3", userId: "", name: "Ms. Hira Shah", email: "hira.shah@sedna.edu", subjectSpecialty: "Science" },
-      { id: "teacher-4", userId: "", name: "Ms. Nida Hassan", email: "nida.hassan@sedna.edu", subjectSpecialty: "Urdu" },
-      { id: "teacher-5", userId: "", name: "Mr. Usman Raza", email: "usman.raza@sedna.edu", subjectSpecialty: "General Science" }
+      { id: "teacher-3", userId: "user-teacher-3", name: "Ms. Hira Shah", email: "hira.shah@sedna.edu", subjectSpecialty: "Science" },
+      { id: "teacher-4", userId: "user-teacher-4", name: "Ms. Nida Hassan", email: "nida.hassan@sedna.edu", subjectSpecialty: "Urdu" },
+      { id: "teacher-5", userId: "user-teacher-5", name: "Mr. Usman Raza", email: "usman.raza@sedna.edu", subjectSpecialty: "General Science" }
     ];
     return {
-      schemaVersion: 7,
+      schemaVersion: 8,
       parent: { id: "parent-1", userId: "user-parent-1", name: "Ayesha Khan", email: "ayesha.khan@sedna.edu", phone: "+92 300 5550101" },
       users: users,
       parents: parents,
