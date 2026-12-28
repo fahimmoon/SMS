@@ -1,19 +1,52 @@
 (function () {
   "use strict";
 
+  var SESSION_KEY = "school_parent_portal_session_v1";
+  function readSession() {
+    try {
+      var raw = window.localStorage.getItem(SESSION_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) { return {}; }
+  }
+  function saveSession() {
+    try {
+      window.localStorage.setItem(SESSION_KEY, JSON.stringify({
+        activeParentId: activeParentId,
+        activeTeacherId: activeTeacher && activeTeacher.id ? activeTeacher.id : "",
+        childId: childId,
+        parentPage: parentPage,
+        adminTab: adminTab,
+        teacherTab: teacherTab,
+        manageSubtab: window.PortalAdmin && window.PortalAdmin.getManageSubtab ? window.PortalAdmin.getManageSubtab() : "students"
+      }));
+    } catch (e) {}
+  }
+
   var root = document.getElementById("main");
   var data = window.PortalStorage.readData();
+  var savedSession = readSession();
   var role = readRole();
-  var activeParentId = data.parents && data.parents[0] ? data.parents[0].id : (data.parent ? data.parent.id : "parent-1");
-  var activeTeacher = data.teachers && data.teachers[0] ? { id: data.teachers[0].id, name: data.teachers[0].name, email: data.teachers[0].email } : null;
+  var activeParentId = (savedSession.activeParentId && (data.parents || []).some(function (p) { return p.id === savedSession.activeParentId; }))
+    ? savedSession.activeParentId
+    : (data.parents && data.parents[0] ? data.parents[0].id : (data.parent ? data.parent.id : "parent-1"));
+  var activeTeacher = (function () {
+    var list = Array.isArray(data.teachers) ? data.teachers : [];
+    var found = savedSession.activeTeacherId ? list.find(function (t) { return t.id === savedSession.activeTeacherId; }) : null;
+    var chosen = found || list[0];
+    return chosen ? { id: chosen.id, name: chosen.name, email: chosen.email } : null;
+  }());
   var sessionToken = role ? window.PortalStorage.makeId("tok") : "";
   var childId = (function () {
     var kids = window.PortalParent && window.PortalParent.linkedChildren ? window.PortalParent.linkedChildren(data, activeParentId) : data.children;
+    if (savedSession.childId && kids.some(function (k) { return k.id === savedSession.childId; })) return savedSession.childId;
     return kids[0] ? kids[0].id : "";
   }());
-  var parentPage = "dashboard";
-  var adminTab = "overview";
-  var teacherTab = "classes";
+  var parentPage = savedSession.parentPage || "dashboard";
+  var adminTab = savedSession.adminTab || "overview";
+  var teacherTab = savedSession.teacherTab || "classes";
+  if (savedSession.manageSubtab && window.PortalAdmin && window.PortalAdmin.setManageSubtab) {
+    window.PortalAdmin.setManageSubtab(savedSession.manageSubtab);
+  }
   var teacherClassId = "";
   var tabId = window.PortalStorage.makeId("tab");
   var lastSyncId = data._sync && data._sync.id ? data._sync.id : "";
@@ -354,17 +387,40 @@
     });
   }
 
+  function loginAccountsForRole(loginRole) {
+    if (loginRole === "admin") {
+      var admins = (data.users || []).filter(function (u) { return u.role === "admin"; }).map(function (u) { return { name: u.fullName, email: u.email }; });
+      return admins.length ? admins : [{ name: "Bilal Ahmed", email: "bilal.ahmed@sedna.edu" }];
+    }
+    if (loginRole === "teacher") {
+      var teachers = (data.teachers || []).filter(function (t) { return t.email; }).map(function (t) { return { name: t.name, email: t.email }; });
+      return teachers.length ? teachers : [{ name: "Ms. Sana Malik", email: "sana.malik@sedna.edu" }];
+    }
+    var parents = (data.parents || []).filter(function (p) { return p.email; }).map(function (p) { return { name: p.name, email: p.email }; });
+    return parents.length ? parents : [{ name: "Ayesha Khan", email: "ayesha.khan@sedna.edu" }];
+  }
+
   function loginMeta(loginRole) {
-    if (loginRole === "admin") return { email: "bilal.ahmed@sedna.edu", person: "Bilal Ahmed", cta: "Sign in as School Admin" };
-    if (loginRole === "teacher") return { email: "sana.malik@sedna.edu", person: "Ms. Sana Malik", cta: "Sign in as Teacher" };
+    var accounts = loginAccountsForRole(loginRole);
+    var first = accounts[0] || { name: "User", email: "" };
+    if (loginRole === "admin") return { email: first.email, person: first.name, cta: "Sign in as School Admin", accounts: accounts };
+    if (loginRole === "teacher") return { email: first.email, person: first.name, cta: "Sign in as Teacher", accounts: accounts };
     var p = window.PortalParent.resolveParent(data, activeParentId);
-    return { email: p.email, person: p.name, cta: "Sign in as Parent" };
+    return { email: p.email, person: p.name, cta: "Sign in as Parent", accounts: accounts };
+  }
+
+  function loginAccountOptionsMarkup(accounts, selectedEmail) {
+    return (accounts || []).map(function (acc) {
+      var sel = String(acc.email || "").toLowerCase() === String(selectedEmail || "").toLowerCase() ? " selected" : "";
+      return '<option value="' + escapeHtml(acc.email) + '" data-person="' + escapeHtml(acc.name) + '"' + sel + ">" + escapeHtml(acc.name + " (" + acc.email + ")") + "</option>";
+    }).join("");
   }
 
   function loginView() {
     var chosen = document.querySelector('input[name="login-role"]:checked');
     var loginRole = chosen ? chosen.value : "parent";
     var meta = loginMeta(loginRole);
+    var showAccountPicker = meta.accounts && meta.accounts.length > 1;
     return `<section class="login-layout">
       <div class="login-aside">
         <div class="login-crest-stage">
@@ -386,6 +442,10 @@
               <label class="role-option${loginRole === "teacher" ? " selected" : ""}"><input class="sr-only" type="radio" name="login-role" value="teacher"${loginRole === "teacher" ? " checked" : ""}><span class="role-option-icon">${window.PortalParent.icon("graduation", 18)}</span><span class="role-option-copy"><strong>Teacher</strong><small>Assigned classes, homework, daily register, and marks</small></span><span class="role-check" aria-hidden="true">${window.PortalParent.icon("check", 14)}</span></label>
               <label class="role-option${loginRole === "admin" ? " selected" : ""}"><input class="sr-only" type="radio" name="login-role" value="admin"${loginRole === "admin" ? " checked" : ""}><span class="role-option-icon">${window.PortalParent.icon("shield", 18)}</span><span class="role-option-copy"><strong>School Admin</strong><small>Users, classes, results, billing, and circulars</small></span><span class="role-check" aria-hidden="true">${window.PortalParent.icon("check", 14)}</span></label>
             </fieldset>
+            <div class="field login-email-field" id="login-account-picker-wrap"${showAccountPicker ? "" : " hidden"}>
+              <div class="login-field-head"><label for="login-account-select">Select registered account</label><span class="login-account-tag">${meta.accounts.length} accounts</span></div>
+              <select id="login-account-select" data-login-account-select>${loginAccountOptionsMarkup(meta.accounts, meta.email)}</select>
+            </div>
             <div class="login-cred-grid">
               <div class="field login-email-field">
                 <div class="login-field-head"><label for="login-email">School email</label><span class="login-account-tag" id="login-account-name">${escapeHtml(meta.person)}</span></div>
@@ -985,6 +1045,7 @@
       teacherClassId = "";
     }
     if (next === "admin") adminTab = "overview";
+    saveSession();
     if (window.location.hash !== "#" + next) window.location.hash = next;
     render();
   }
@@ -1517,7 +1578,20 @@
     });
     if (!Array.isArray(next.parentStudents)) next.parentStudents = [];
     if (pid) next.parentStudents.push({ parentId: pid, studentId: newId, relationship: item.relationship || "Guardian" });
-    commit(next, "Student added and linked to parent account.");
+    var enrolledClasses = 0;
+    (next.classes || []).forEach(function (clazz) {
+      var sameGrade = String(clazz.className || "").trim().toLowerCase() === gradeVal.toLowerCase();
+      var sameSec = String(clazz.section || "").trim().toLowerCase() === sectionVal.toLowerCase();
+      if (sameGrade && sameSec) {
+        if (!Array.isArray(clazz.studentIds)) clazz.studentIds = clazz.studentId ? [clazz.studentId] : [];
+        if (clazz.studentIds.indexOf(newId) === -1) {
+          clazz.studentIds.push(newId);
+          if (!clazz.studentId) clazz.studentId = newId;
+          enrolledClasses += 1;
+        }
+      }
+    });
+    commit(next, "Student added, linked to parent" + (enrolledClasses ? ", and enrolled in " + enrolledClasses + " matching class" + (enrolledClasses === 1 ? "" : "es") : "") + ".");
   }
 
   function saveTeacherCrud(form) {
@@ -1643,6 +1717,14 @@
       window.PortalAdmin.clearEditing();
       return commit(next, "Class updated.");
     }
+    var finalStudentIds = checkedIds.slice();
+    if (!finalStudentIds.length) {
+      (next.children || []).forEach(function (stu) {
+        if (String(stu.grade || "").trim().toLowerCase() === className.toLowerCase() && String(stu.section || "").trim().toLowerCase() === sectionVal.toLowerCase()) {
+          finalStudentIds.push(stu.id);
+        }
+      });
+    }
     next.classes.push({
       id: window.PortalStorage.makeId("class"),
       className: className,
@@ -1652,10 +1734,10 @@
       teacherId: tObj ? tObj.id : "",
       teacher: teacherVal,
       schedule: String(item.schedule || "").trim() || "Mon, Wed · 10:00 AM",
-      studentId: checkedIds[0] || "",
-      studentIds: checkedIds
+      studentId: finalStudentIds[0] || "",
+      studentIds: finalStudentIds
     });
-    commit(next, "Class saved (" + className + ", Section " + sectionVal + ").");
+    commit(next, "Class saved (" + className + ", Section " + sectionVal + ", " + finalStudentIds.length + " student" + (finalStudentIds.length === 1 ? "" : "s") + ").");
   }
 
   function saveParentLink(form) {
@@ -1812,6 +1894,28 @@
       return;
     }
     if (name === "switch-role") return changeRole(target.getAttribute("data-role") || (role === "parent" ? "teacher" : "parent"));
+    if (name === "switch-parent") {
+      var targetParentId = target.getAttribute("data-parent-id");
+      var foundParent = (data.parents || []).find(function (p) { return p.id === targetParentId; });
+      if (!foundParent) return;
+      activeParentId = foundParent.id;
+      var pKids = window.PortalParent.linkedChildren(data, activeParentId);
+      childId = pKids[0] ? pKids[0].id : "";
+      saveSession();
+      render();
+      return toast("Switched to " + foundParent.name + " (Parent).");
+    }
+    if (name === "switch-teacher") {
+      var targetTeacherId = target.getAttribute("data-teacher-id");
+      var foundTeacher = (data.teachers || []).find(function (t) { return t.id === targetTeacherId; });
+      if (!foundTeacher) return;
+      activeTeacher = { id: foundTeacher.id, name: foundTeacher.name, email: foundTeacher.email };
+      teacherTab = "classes";
+      teacherClassId = "";
+      saveSession();
+      render();
+      return toast("Switched to " + foundTeacher.name + " (Teacher).");
+    }
     if (name === "switch-child") {
       var nextChildId = target.getAttribute("data-child-id") || childId;
       window.PortalParent.setChildMenuOpen(false);
@@ -1821,6 +1925,7 @@
         return;
       }
       childId = nextChildId;
+      saveSession();
       if (role === "parent" && mountedRole === "parent") {
         syncChildChrome();
         return updateInPlace(false, "child");
@@ -1891,6 +1996,7 @@
       teacherTab = "classes";
       teacherClassId = "";
       lastSyncId = reset._sync.id;
+      saveSession();
       render();
       return toast("Starter data restored. Other open tabs are syncing now.");
     }
@@ -2008,6 +2114,7 @@
         return;
       }
       parentPage = nextPage;
+      saveSession();
       return updateInPlace(true);
     }
     var adminButton = event.target.closest("[data-admin-tab]");
@@ -2022,6 +2129,7 @@
         return;
       }
       adminTab = nextAdminTab;
+      saveSession();
       return updateInPlace(true);
     }
     var teacherButton = event.target.closest("[data-teacher-tab]");
@@ -2038,12 +2146,13 @@
         return;
       }
       teacherTab = nextTeacherTab;
+      saveSession();
       return updateInPlace(true);
     }
     var subtab = event.target.closest("[data-parent-subtab]");
     if (subtab) { window.PortalParent.setSubtab(subtab.getAttribute("data-parent-subtab")); return updateInPlace(false, "panel"); }
     var adminSubtab = event.target.closest("[data-admin-subtab]");
-    if (adminSubtab) { window.PortalAdmin.setManageSubtab(adminSubtab.getAttribute("data-admin-subtab")); return updateInPlace(false, "panel"); }
+    if (adminSubtab) { window.PortalAdmin.setManageSubtab(adminSubtab.getAttribute("data-admin-subtab")); saveSession(); return updateInPlace(false, "panel"); }
     var filter = event.target.closest("[data-circular-filter]");
     if (filter) { window.PortalParent.setCircularFilter(filter.getAttribute("data-circular-filter")); return updateInPlace(false, "panel"); }
   });
@@ -2146,6 +2255,25 @@
       if (accountName) accountName.textContent = meta.person;
       var submitLabel = document.getElementById("login-submit-label");
       if (submitLabel) submitLabel.textContent = meta.cta;
+      var pickerWrap = document.getElementById("login-account-picker-wrap");
+      var pickerSelect = document.getElementById("login-account-select");
+      if (pickerWrap && pickerSelect) {
+        pickerWrap.hidden = !(meta.accounts && meta.accounts.length > 1);
+        pickerSelect.innerHTML = loginAccountOptionsMarkup(meta.accounts, meta.email);
+        var countTag = pickerWrap.querySelector(".login-account-tag");
+        if (countTag) countTag.textContent = meta.accounts.length + " accounts";
+      }
+      clearLoginErrors(event.target.form);
+      return;
+    }
+    if (event.target.hasAttribute("data-login-account-select")) {
+      var pickedEmail = event.target.value;
+      var selectedOpt = event.target.options[event.target.selectedIndex];
+      var pickedPerson = selectedOpt ? selectedOpt.getAttribute("data-person") : "";
+      var emailField = document.getElementById("login-email");
+      if (emailField) emailField.value = pickedEmail;
+      var accNameEl = document.getElementById("login-account-name");
+      if (accNameEl && pickedPerson) accNameEl.textContent = pickedPerson;
       clearLoginErrors(event.target.form);
       return;
     }

@@ -196,20 +196,28 @@
     try {
       var raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        memoryData = JSON.parse(raw);
-        var migrated = migrateData(memoryData);
-        if (memoryData.parent && (memoryData.parent.email === "parent@school.demo" || memoryData.parent.email === "ayesha.khan@northstar.edu")) {
-          memoryData.parent.email = "ayesha.khan@sedna.edu";
-          migrated = true;
-        }
-        if (migrated) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          memoryData = parsed;
+          var migrated = false;
           try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memoryData));
-          } catch (migrationError) {
-            report("portal:storage-error", { message: "Saved portal details could not be migrated.", error: migrationError });
+            migrated = migrateData(memoryData);
+          } catch (migErr) {
+            report("portal:storage-error", { message: "Some saved portal fields could not be migrated, keeping existing records.", error: migErr });
           }
+          if (memoryData.parent && (memoryData.parent.email === "parent@school.demo" || memoryData.parent.email === "ayesha.khan@northstar.edu")) {
+            memoryData.parent.email = "ayesha.khan@sedna.edu";
+            migrated = true;
+          }
+          if (migrated) {
+            try {
+              window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memoryData));
+            } catch (migrationError) {
+              report("portal:storage-error", { message: "Saved portal details could not be migrated.", error: migrationError });
+            }
+          }
+          return copy(memoryData);
         }
-        return copy(memoryData);
       }
       memoryData = window.PortalData.createStarterData();
       try {

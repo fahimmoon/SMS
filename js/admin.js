@@ -474,6 +474,10 @@
     var teacherInfo = resolveTeacher(data, activeTeacher);
     var tabs = [["classes", "My classes", "graduation"], ["homework", "Homework", "upload"], ["attendance", "Attendance", "calendarCheck"], ["results", "Marks & results", "award"]];
     var selected = tabs.some(function (item) { return item[0] === activeTab; }) ? activeTab : "classes";
+    var otherTeachers = (Array.isArray(data.teachers) ? data.teachers : []).filter(function (t) { return t.id !== teacherInfo.id; });
+    var teacherSwitchItems = otherTeachers.map(function (t) {
+      return '<button type="button" data-action="switch-teacher" data-teacher-id="' + PortalUI.escape(t.id) + '">' + PortalParent.icon("graduation", 17) + "<span>Switch to " + PortalUI.escape(t.name) + "</span></button>";
+    }).join("");
     return shell({
       role: "teacher",
       selected: selected,
@@ -483,7 +487,7 @@
       initials: initials(teacherInfo.name),
       headerLabel: "Teacher workspace",
       navLabel: "Teaching tasks",
-      roleActions: '<button type="button" data-action="switch-role" data-role="admin">' + PortalParent.icon("shield", 17) + "<span>Switch to School Admin</span></button><button type=\"button\" data-action=\"switch-role\" data-role=\"parent\">" + PortalParent.icon("users", 17) + "<span>Switch to Parent</span></button>",
+      roleActions: teacherSwitchItems + '<button type="button" data-action="switch-role" data-role="admin">' + PortalParent.icon("shield", 17) + "<span>Switch to School Admin</span></button><button type=\"button\" data-action=\"switch-role\" data-role=\"parent\">" + PortalParent.icon("users", 17) + "<span>Switch to Parent</span></button>",
       adminActions: "",
       content: teacherContent(data, selected, activeClassId, teacherInfo),
       footerAction: "",
@@ -535,6 +539,7 @@
   window.PortalAdmin = {
     render: adminRender,
     renderContent: adminRenderContent,
+    getManageSubtab: function () { return manageSubtab; },
     setManageSubtab: function (value) {
       manageSubtab = ["students", "teachers", "parents", "classes", "links"].indexOf(value) >= 0 ? value : "students";
       editingEntity = null;
