@@ -85,7 +85,7 @@
       { id: "teacher-5", userId: "", name: "Mr. Usman Raza", email: "usman.raza@sedna.edu", subjectSpecialty: "General Science" }
     ];
     return {
-      schemaVersion: 6,
+      schemaVersion: 7,
       parent: { id: "parent-1", userId: "user-parent-1", name: "Ayesha Khan", email: "ayesha.khan@sedna.edu", phone: "+92 300 5550101" },
       users: users,
       parents: parents,
@@ -115,8 +115,8 @@
         { id: "class-6", className: "Grade 4", section: "B", academicYear: "2026-2027", studentId: "student-2", studentIds: ["student-2", "student-5", "student-6"], subject: "General Science", teacherId: "teacher-5", teacher: "Mr. Usman Raza", schedule: "Wed, Fri · 11:00 AM" }
       ],
       homework: [
-        { id: "hw-1", classId: "class-1", teacherId: "teacher-1", title: "Fractions practice — pages 42–43", description: "Solve exercises 1 to 10 in your math notebook and show working steps.", dueDate: dateOffset(1), fileName: "fractions-practice.pdf", uploadedAt: dateOffset(-1), status: "Pending" },
-        { id: "hw-2", classId: "class-2", teacherId: "teacher-2", title: "Write a short story", description: "Write a 200-word story with a clear beginning, middle, and ending.", dueDate: dateOffset(4), fileName: "story-writing-guide.pdf", uploadedAt: dateOffset(-2), status: "Submitted" },
+        { id: "hw-1", classId: "class-1", teacherId: "teacher-1", title: "Fractions practice — pages 42–43", description: "Solve exercises 1 to 10 in your math notebook and show working steps.", dueDate: dateOffset(1), fileName: "fractions-practice.pdf", fileType: "text/plain", filePreviewText: "SEDNA Grade 6 Mathematics — Fractions Practice\nPages 42–43\n\n1. Simplify: 12/18, 15/25, 24/36\n2. Add and reduce: 2/5 + 3/10, 3/4 + 5/8\n3. Word problem: Zara read 3/8 of a book on Monday and 1/4 on Tuesday. What fraction remains?", uploadedAt: dateOffset(-1), status: "Pending" },
+        { id: "hw-2", classId: "class-2", teacherId: "teacher-2", title: "Write a short story", description: "Write a 200-word story with a clear beginning, middle, and ending.", dueDate: dateOffset(4), fileName: "story-writing-guide.pdf", fileType: "text/plain", filePreviewText: "SEDNA Grade 6 English — Short Story Writing Guide\n\nStructure:\n- Beginning: Introduce your main character and setting.\n- Middle: Present a problem or turning point.\n- Ending: Resolve the story clearly in ~200 words.", uploadedAt: dateOffset(-2), status: "Submitted" },
         { id: "hw-3", classId: "class-4", teacherId: "teacher-1", title: "Multiplication tables review", description: "Revise tables 6 through 12 for Thursday's oral quiz.", dueDate: dateOffset(3), fileName: "", uploadedAt: dateOffset(-1), status: "Pending" }
       ],
       attendance: [
@@ -143,6 +143,8 @@
       ],
       billing: [
         { id: "bill-1", studentId: "student-1", title: "December tuition fee", amount: 12500, amountDue: 12500, amountPaid: 0, dueDate: dateOffset(7), status: "Unpaid" },
+        { id: "bill-5", studentId: "student-1", title: "Science lab & transport fee", amount: 5000, amountDue: 5000, amountPaid: 2000, dueDate: dateOffset(10), status: "Partial" },
+        { id: "bill-6", studentId: "student-1", title: "November tuition arrears", amount: 6500, amountDue: 6500, amountPaid: 0, dueDate: dateOffset(-5), status: "Overdue" },
         { id: "bill-2", studentId: "student-1", title: "Library and activity fee", amount: 1800, amountDue: 1800, amountPaid: 1800, dueDate: dateOffset(-12), status: "Paid" },
         { id: "bill-3", studentId: "student-2", title: "December tuition fee", amount: 11000, amountDue: 11000, amountPaid: 0, dueDate: dateOffset(7), status: "Unpaid" },
         { id: "bill-4", studentId: "student-2", title: "Term materials", amount: 2200, amountDue: 2200, amountPaid: 2200, dueDate: dateOffset(-20), status: "Paid" }

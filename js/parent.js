@@ -192,7 +192,7 @@
     var unpaid = studentBills.reduce(function (sum, row) { return sum + row.balance; }, 0);
     var results = data.results.filter(function (item) { return item.studentId === student.id; });
     var result = results[results.length - 1];
-    var events = byDate(data.circulars.filter(function (item) { return item.type === "Event" && item.date >= todayKey; }), "date", "asc");
+    var events = byDate((data.circulars || []).filter(function (item) { return item.type === "Event" && item.date && item.date >= todayKey; }), "date", "asc");
     var event = events[0];
     var homework = byDate(data.homework.filter(function (item) { return classIds.indexOf(item.classId) !== -1; }), "dueDate", "asc").slice(0, 3);
     var notifications = byDate(data.notifications.filter(function (item) { return item.parentId === parent.id; }), "sentAt", "desc").slice(0, 3);
@@ -232,7 +232,7 @@
         <article class="kpi-card attendance-card"><div class="kpi-top"><span>Attendance</span><span class="kpi-icon">${icon("calendarCheck")}</span></div><div class="kpi-hero-row"><div><p class="kpi-value">${percent}<span class="kpi-unit">%</span></p><p class="kpi-foot">${attended} of ${attendances.length} sessions attended · This week</p></div><svg class="kpi-ring" width="52" height="52" viewBox="0 0 56 56" aria-hidden="true"><circle class="kpi-ring-track" cx="28" cy="28" r="${ringRadius}"/><circle class="kpi-ring-arc" cx="28" cy="28" r="${ringRadius}" stroke-dasharray="${ringCirc}" style="--ring-circ:${ringCirc};--ring-offset:${ringOffset}" stroke-dashoffset="${ringOffset}"/></svg></div><div class="kpi-actions"><button class="text-button" type="button" data-action="open-monthly-attendance">Monthly attendance grid ${icon("arrow", 15)}</button></div></article>
         <article class="kpi-card billing-card${unpaid > 0 ? " has-balance" : ""}"><div class="kpi-top"><span>Unpaid billing</span><span class="challan-tag${unpaid > 0 ? " is-due" : " is-clear"}">${PortalUI.escape(challanTag)}</span></div><p class="kpi-value money">${PortalUI.money(unpaid)}</p><p class="kpi-foot">${billingFoot}</p><div class="kpi-actions kpi-actions-billing"><button class="text-button" type="button" data-page="billing">View challan ${icon("arrow", 15)}</button><button class="pay-chip-button" type="button" data-action="open-payment" data-bill-id="${PortalUI.escape(dueBill ? dueBill.id : "")}"${dueBill ? "" : " disabled"}>Pay via 1Bill / KuickPay</button></div></article>
         <article class="kpi-card result-card"><div class="kpi-top"><span>Latest result</span><span class="kpi-icon">${icon("award")}</span></div><p class="kpi-value">${result ? PortalUI.escape(result.grade) : "—"}</p><p class="kpi-foot">${result ? PortalUI.escape(subject(data, result.classId)) + " · " + result.marks + "/" + result.total : "No results published"}</p>${result ? `<div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill${hasHonors ? " is-honors" : ""}" style="width:${resultPct}%"></span></div>` : ""}<div class="kpi-actions"><button class="text-button" type="button" data-page="attendance" data-open-results="true">Report card ${icon("arrow", 15)}</button></div></article>
-        <article class="kpi-card event-card"><div class="kpi-top"><span>Upcoming event</span><span class="kpi-icon">${icon("calendarStar")}</span></div><div class="kpi-event-wrap">${eventParts ? `<div class="date-leaf" aria-hidden="true"><span class="date-leaf-month">${PortalUI.escape(eventParts.month)}</span><strong>${PortalUI.escape(eventParts.day)}</strong></div>` : ""}<div class="kpi-event-body"><p class="kpi-event">${event ? PortalUI.escape(event.title) : "No events scheduled"}</p><p class="kpi-foot">${event ? PortalUI.escape(PortalUI.date(event.date)) + " · " + PortalUI.escape(event.time || "10:00 AM") + " · " + PortalUI.escape(event.location || "Main Hall") : "Check back for updates"}</p></div></div><div class="kpi-actions"><button class="text-button" type="button" data-page="circulars">Circulars & events ${icon("arrow", 15)}</button></div></article>
+        <article class="kpi-card event-card"><div class="kpi-top"><span>Upcoming event</span><span class="kpi-icon">${icon("calendarStar")}</span></div><div class="kpi-event-wrap">${eventParts ? `<div class="date-leaf" aria-hidden="true"><span class="date-leaf-month">${PortalUI.escape(eventParts.month)}</span><strong>${PortalUI.escape(eventParts.day)}</strong></div>` : ""}<div class="kpi-event-body"><p class="kpi-event">${event ? PortalUI.escape(event.title) : "No events scheduled"}</p><p class="kpi-foot">${event ? PortalUI.escape([PortalUI.date(event.date), event.time, event.location].filter(Boolean).join(" · ")) : "Check back for updates"}</p></div></div><div class="kpi-actions"><button class="text-button" type="button" data-page="circulars">Circulars & events ${icon("arrow", 15)}</button></div></article>
       </section>
       <section class="content-grid dashboard-primary">
         <article class="panel performance-panel"><div class="panel-heading"><div><p class="eyebrow">Academic standing</p><h2>Subject performance</h2></div><div class="panel-heading-right">${averageScore !== null ? `<span class="avg-chip">${averageScore}% avg</span>` : ""}<button class="text-button" type="button" data-page="attendance" data-open-results="true">Full report card ${icon("arrow", 16)}</button></div></div><div class="perf-list">${performanceRows || empty("No subjects enrolled yet")}</div></article>
@@ -333,12 +333,13 @@
 
   function circularsPage(data) {
     var options = ["All", "Circular", "Event"];
+    var allCirculars = Array.isArray(data.circulars) ? data.circulars : [];
     var counts = {
-      All: data.circulars.length,
-      Circular: data.circulars.filter(function (item) { return item.type === "Circular"; }).length,
-      Event: data.circulars.filter(function (item) { return item.type === "Event"; }).length
+      All: allCirculars.length,
+      Circular: allCirculars.filter(function (item) { return item.type === "Circular"; }).length,
+      Event: allCirculars.filter(function (item) { return item.type === "Event"; }).length
     };
-    var records = data.circulars.filter(function (item) { return circularFilter === "All" || item.type === circularFilter; }).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
+    var records = allCirculars.filter(function (item) { return circularFilter === "All" || item.type === circularFilter; }).slice().sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); });
     var chips = options.map(function (item) {
       return `<button type="button" class="filter-chip${circularFilter === item ? " is-active" : ""}" aria-pressed="${circularFilter === item}" data-circular-filter="${item}"><span>${item === "All" ? "All updates" : item + "s"}</span><span class="chip-count">${counts[item]}</span></button>`;
     }).join("");

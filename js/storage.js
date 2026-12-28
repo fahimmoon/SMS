@@ -168,6 +168,27 @@
       data.schemaVersion = 6;
       changed = true;
     }
+    if (Number(data.schemaVersion || 1) < 7) {
+      var v7Starter = window.PortalData.createStarterData();
+      if (!Array.isArray(data.billing)) data.billing = [];
+      ["bill-5", "bill-6"].forEach(function (seedBillId) {
+        if (!data.billing.some(function (b) { return b.id === seedBillId; })) {
+          var seedBill = v7Starter.billing.find(function (b) { return b.id === seedBillId; });
+          if (seedBill) data.billing.push(copy(seedBill));
+        }
+      });
+      (data.homework || []).forEach(function (hw) {
+        if (!hw.fileData && !hw.filePreviewText) {
+          var seedHw = v7Starter.homework.find(function (row) { return row.id === hw.id; });
+          if (seedHw && seedHw.filePreviewText) {
+            hw.filePreviewText = seedHw.filePreviewText;
+            if (!hw.fileType && seedHw.fileType) hw.fileType = seedHw.fileType;
+          }
+        }
+      });
+      data.schemaVersion = 7;
+      changed = true;
+    }
     return changed;
   }
 

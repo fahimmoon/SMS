@@ -393,6 +393,7 @@
                   <span class="login-input-icon" aria-hidden="true">${window.PortalParent.icon("mail", 16)}</span>
                   <input id="login-email" name="email" type="email" value="${escapeHtml(meta.email)}" autocomplete="username" required>
                 </div>
+                <small class="field-error" data-field-error="login-email" hidden></small>
               </div>
               <div class="field login-email-field">
                 <div class="login-field-head"><label for="login-password">Password</label><span class="login-account-tag">Hashed auth</span></div>
@@ -400,6 +401,7 @@
                   <span class="login-input-icon" aria-hidden="true">${window.PortalParent.icon("lock", 16)}</span>
                   <input id="login-password" name="password" type="password" value="sedna123" autocomplete="current-password" required>
                 </div>
+                <small class="field-error" data-field-error="login-password" hidden></small>
               </div>
             </div>
             <button class="button button-primary login-submit" type="submit"><span id="login-submit-label">${escapeHtml(meta.cta)}</span>${window.PortalParent.icon("arrow", 16)}</button>
@@ -904,12 +906,42 @@
       title = "Attachment preview";
       if (!attachment) content = `<p class="modal-intro">This attachment is no longer available.</p>`;
       else {
-        var safeFileData = typeof attachment.fileData === "string" && /^data:(application\/pdf|image\/(?:png|jpeg|gif|webp));base64,/i.test(attachment.fileData) ? attachment.fileData : "";
+        var rawData = typeof attachment.fileData === "string" ? attachment.fileData : "";
+        var isImageData = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,/i.test(rawData);
+        var isPdfData = /^data:application\/pdf;base64,/i.test(rawData);
+        var isTextData = /^data:text\/plain(?:;charset=[^;,]+)?;base64,/i.test(rawData);
+        var isAnySafeData = /^data:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;charset=[^;,]+)?;base64,/i.test(rawData);
         var preview = "";
-        if (safeFileData && /^data:image\//i.test(safeFileData)) preview = `<img class="attachment-preview-image" src="${escapeHtml(safeFileData)}" alt="${escapeHtml(attachment.fileName || attachment.title)}">`;
-        else if (safeFileData) preview = `<iframe class="attachment-preview-frame" title="Preview of ${escapeHtml(attachment.fileName || attachment.title)}" src="${escapeHtml(safeFileData)}"></iframe>`;
-        else preview = `<div class="attachment-empty">${window.PortalParent.icon("file", 36)}<p>Preview details</p><span>${attachment.fileName ? "The attachment is listed, but no local preview data is available." : "No file was attached to this assignment."}</span></div>`;
-        content = `<p class="modal-intro">${escapeHtml(attachment.fileName || attachment.title)}</p><div class="attachment-preview">${preview}</div><div class="modal-actions"><button class="button button-primary" type="button" data-action="close-modal">Close preview</button></div>`;
+        var downloadBtn = "";
+        if (isImageData) {
+          preview = `<img class="attachment-preview-image" src="${escapeHtml(rawData)}" alt="${escapeHtml(attachment.fileName || attachment.title)}">`;
+          downloadBtn = `<a class="button button-secondary" href="${escapeHtml(rawData)}" download="${escapeHtml(attachment.fileName || "attachment")}">Download file</a>`;
+        } else if (isPdfData) {
+          preview = `<iframe class="attachment-preview-frame" title="Preview of ${escapeHtml(attachment.fileName || attachment.title)}" src="${escapeHtml(rawData)}"></iframe>`;
+          downloadBtn = `<a class="button button-secondary" href="${escapeHtml(rawData)}" download="${escapeHtml(attachment.fileName || "attachment.pdf")}">Download PDF</a>`;
+        } else if (isTextData) {
+          var decodedText = "";
+          try {
+            var b64 = rawData.split(",")[1] || "";
+            var bin = window.atob(b64);
+            var bytes = new Uint8Array(bin.length);
+            for (var bi = 0; bi < bin.length; bi += 1) bytes[bi] = bin.charCodeAt(bi);
+            decodedText = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8").decode(bytes) : bin;
+          } catch (decodeErr) {
+            decodedText = "Unable to decode text preview.";
+          }
+          preview = `<pre class="attachment-preview-text">${escapeHtml(decodedText)}</pre>`;
+          downloadBtn = `<a class="button button-secondary" href="${escapeHtml(rawData)}" download="${escapeHtml(attachment.fileName || "attachment.txt")}">Download file</a>`;
+        } else if (isAnySafeData) {
+          var sizeLabel = attachment.fileSize ? " · " + Math.max(1, Math.round(Number(attachment.fileSize) / 1024)) + " KB" : "";
+          preview = `<div class="attachment-empty">${window.PortalParent.icon("file", 36)}<p>${escapeHtml(attachment.fileName || "Attached document")}</p><span>${escapeHtml((attachment.fileType || "Document file") + sizeLabel)} — ready to download and view.</span></div>`;
+          downloadBtn = `<a class="button button-secondary" href="${escapeHtml(rawData)}" download="${escapeHtml(attachment.fileName || "attachment")}">Download file</a>`;
+        } else if (attachment.filePreviewText) {
+          preview = `<pre class="attachment-preview-text">${escapeHtml(attachment.filePreviewText)}</pre>`;
+        } else {
+          preview = `<div class="attachment-empty">${window.PortalParent.icon("file", 36)}<p>Preview details</p><span>${attachment.fileName ? "The attachment is listed, but no local preview data is available." : "No file was attached to this assignment."}</span></div>`;
+        }
+        content = `<p class="modal-intro">${escapeHtml(attachment.fileName || attachment.title)}</p><div class="attachment-preview">${preview}</div><div class="modal-actions">${downloadBtn}<button class="button button-primary" type="button" data-action="close-modal">Close preview</button></div>`;
       }
     } else if (activeModal.type === "reset") {
       title = "Reset portal data?";
@@ -965,9 +997,44 @@
     banner.innerHTML = window.PortalParent.icon("alert", 16) + "<span>" + escapeHtml(message) + "</span>";
   }
 
+  function setLoginFieldError(form, fieldId, message) {
+    if (!form) return;
+    var input = form.querySelector("#" + fieldId);
+    var err = form.querySelector('[data-field-error="' + fieldId + '"]');
+    if (input) input.classList.toggle("is-invalid", Boolean(message));
+    if (err) {
+      err.hidden = !message;
+      err.textContent = message || "";
+    }
+  }
+
+  function clearLoginErrors(form) {
+    if (!form) return;
+    setLoginFieldError(form, "login-email", "");
+    setLoginFieldError(form, "login-password", "");
+    showFormError(form, "");
+  }
+
   function authenticateLogin(form) {
+    clearLoginErrors(form);
     var email = String(form.querySelector('input[name="email"]').value || "").trim().toLowerCase();
     var password = String(form.querySelector('input[name="password"]').value || "");
+    if (!email) {
+      setLoginFieldError(form, "login-email", "Email address is required.");
+      if (!password.trim()) setLoginFieldError(form, "login-password", "Password is required.");
+      showFormError(form, "Email address is required.");
+      return false;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setLoginFieldError(form, "login-email", "Please enter a valid email address.");
+      showFormError(form, "Please enter a valid email address.");
+      return false;
+    }
+    if (!password.trim()) {
+      setLoginFieldError(form, "login-password", "Password is required.");
+      showFormError(form, "Password is required.");
+      return false;
+    }
     var users = Array.isArray(data.users) ? data.users : [];
     var matched = users.find(function (u) { return String(u.email || "").toLowerCase() === email; });
     if (!matched || !window.PortalData.verifyPassword(password, matched.passwordHash)) {
@@ -975,7 +1042,7 @@
       showFormError(form, "Invalid email or password. Access denied.");
       return false;
     }
-    showFormError(form, "");
+    clearLoginErrors(form);
     changeRole(matched.role, matched);
     toast("Signed in as " + matched.fullName + " (" + matched.role + ").");
     return true;
@@ -1100,6 +1167,30 @@
     return recipients;
   }
 
+  var SAMPLE_HOMEWORK_FILES = {
+    "sample-math-worksheet.txt": {
+      name: "sample-math-worksheet.txt",
+      type: "text/plain",
+      text: "SEDNA Mathematics Practice Worksheet\n\nSection A — Show all working:\n1. 3/4 + 5/8 = ?\n2. 7/12 - 1/4 = ?\n3. Solve for x: 4x + 6 = 26\n\nPlease bring your completed notebook to class."
+    },
+    "sample-science-notes.txt": {
+      name: "sample-science-notes.txt",
+      type: "text/plain",
+      text: "SEDNA Science Lab Notes\n\nTopic: States of Matter & Observation Log\n1. Record room temperature before heating.\n2. Note melting and boiling transitions.\n3. Draw a labeled diagram of particle spacing."
+    }
+  };
+
+  function encodeUtf8Base64(text) {
+    var str = String(text || "");
+    if (typeof TextEncoder !== "undefined") {
+      var bytes = new TextEncoder().encode(str);
+      var bin = "";
+      for (var i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+      return window.btoa(bin);
+    }
+    return window.btoa(unescape(encodeURIComponent(str)));
+  }
+
   function saveHomework(form) {
     var input = form.querySelector('input[name="file"]');
     var file = input.files[0] || null;
@@ -1113,7 +1204,8 @@
       return;
     }
     showFormError(form, "");
-    function finish(fileData) {
+    var sampleChoice = !file && formData.sampleFile ? SAMPLE_HOMEWORK_FILES[formData.sampleFile] : null;
+    function finish(fileData, meta) {
       var clazz = data.classes.find(function (item) { return item.id === formData.classId; });
       var students = clazz ? classStudents(clazz) : [];
       if (!canManageClass(clazz) || !students.length) return showFormError(form, "Select an assigned class with enrolled students.");
@@ -1124,11 +1216,15 @@
         title: formData.title.trim(),
         description: String(formData.description || "").trim(),
         dueDate: formData.dueDate,
-        fileName: file ? file.name : "",
+        fileName: meta ? meta.name : "",
         uploadedAt: today(),
         status: "Pending"
       };
-      if (fileData) { homework.fileData = fileData; homework.fileType = file.type || "application/octet-stream"; }
+      if (fileData) {
+        homework.fileData = fileData;
+        homework.fileType = (meta && meta.type) || "application/octet-stream";
+        if (meta && meta.size != null) homework.fileSize = meta.size;
+      }
       var next = JSON.parse(JSON.stringify(data));
       next.homework.push(homework);
       var recipients = linkedParentsForStudents(next, students);
@@ -1145,9 +1241,15 @@
       });
       commit(next, "Homework uploaded and " + recipients.length + " parent" + (recipients.length === 1 ? "" : "s") + " notified.");
     }
-    if (!file) return finish("");
+    if (!file) {
+      if (sampleChoice) {
+        var sampleDataUri = "data:text/plain;charset=utf-8;base64," + encodeUtf8Base64(sampleChoice.text);
+        return finish(sampleDataUri, { name: sampleChoice.name, type: sampleChoice.type, size: sampleChoice.text.length });
+      }
+      return finish("", null);
+    }
     var reader = new FileReader();
-    reader.onload = function () { finish(String(reader.result || "")); };
+    reader.onload = function () { finish(String(reader.result || ""), { name: file.name, type: file.type || "application/octet-stream", size: file.size }); };
     reader.onerror = function () { toast("The selected attachment could not be read.", "error"); };
     reader.readAsDataURL(file);
   }
@@ -1327,41 +1429,91 @@
     commit(next, "Recorded " + window.PortalUI.money(payAmount) + " · Status: " + invoice.status + (rem > 0 ? " (" + window.PortalUI.money(rem) + " remaining)" : "") + ".");
   }
 
+  function saveInlinePayment(form) {
+    var billId = form.getAttribute("data-bill-id") || "";
+    var amountInput = form.querySelector('input[name="amount"]');
+    var payAmount = Number(amountInput ? amountInput.value : 0);
+    var next = JSON.parse(JSON.stringify(data));
+    var invoice = next.billing.find(function (row) { return row.id === billId; });
+    if (!invoice) return toast("This invoice is no longer available.", "error");
+    var balance = window.PortalData.feeBalance(invoice);
+    if (!isFinite(payAmount) || payAmount <= 0) {
+      if (amountInput) amountInput.classList.add("is-invalid");
+      return toast("Payment must be greater than 0 PKR.", "error");
+    }
+    if (payAmount > balance) {
+      if (amountInput) amountInput.classList.add("is-invalid");
+      return toast("Payment exceeds remaining balance of " + window.PortalUI.money(balance) + ".", "error");
+    }
+    if (amountInput) amountInput.classList.remove("is-invalid");
+    invoice.amountDue = window.PortalData.feeDue(invoice);
+    invoice.amount = invoice.amountDue;
+    invoice.amountPaid = window.PortalData.feePaid(invoice) + payAmount;
+    invoice.status = window.PortalData.computeFeeStatus(invoice, today());
+    invoice.paidAt = new Date().toISOString();
+    invoice.paymentMethod = "Admin Counter";
+    var rem = window.PortalData.feeBalance(invoice);
+    commit(next, "Recorded " + window.PortalUI.money(payAmount) + " · Status: " + invoice.status + (rem > 0 ? " (" + window.PortalUI.money(rem) + " remaining)" : "") + ".");
+  }
+
   function saveCircular(form) {
     var item = values(form);
-    if (!String(item.title || "").trim()) return showFormError(form, "Title is required before publishing a circular or event.");
-    if (!String(item.body || "").trim()) return showFormError(form, "Details are required before publishing.");
+    var type = item.type === "Event" ? "Event" : "Circular";
+    var dateVal = String(item.date || "").trim();
+    var titleVal = String(item.title || "").trim();
+    var bodyVal = String(item.body || "").trim();
+    var timeVal = String(item.time || "").trim();
+    var locationVal = String(item.location || "").trim();
+    if (!dateVal) return showFormError(form, "Date is required before publishing.");
+    if (!titleVal) return showFormError(form, "Title is required before publishing a circular or event.");
+    if (!bodyVal) return showFormError(form, "Details are required before publishing.");
     showFormError(form, "");
     var next = JSON.parse(JSON.stringify(data));
-    next.circulars.unshift({ id: window.PortalStorage.makeId("circ"), type: item.type, title: item.title.trim(), date: item.date, body: item.body.trim() });
-    commit(next, item.type + " published to the parent portal.");
+    if (!Array.isArray(next.circulars)) next.circulars = [];
+    var record = { id: window.PortalStorage.makeId("circ"), type: type, title: titleVal, date: dateVal, body: bodyVal };
+    if (type === "Event") {
+      if (timeVal) record.time = timeVal;
+      if (locationVal) record.location = locationVal;
+    }
+    next.circulars.unshift(record);
+    commit(next, type + " published to the parent portal.");
   }
 
   function saveStudentCrud(form) {
     var item = values(form);
-    if (!String(item.name || "").trim() || !String(item.rollNumber || "").trim()) return toast("Enter student name and roll number.", "error");
+    var name = String(item.name || "").trim();
+    var gradeVal = String(item.grade || "").trim();
+    var sectionVal = String(item.section || "").trim();
+    var rollNumber = String(item.rollNumber || "").trim();
+    var dob = String(item.dateOfBirth || "").trim();
+    if (!name) return showFormError(form, "Student full name is required.");
+    if (!gradeVal) return showFormError(form, "Grade is required.");
+    if (!sectionVal) return showFormError(form, "Section is required.");
+    if (!rollNumber) return showFormError(form, "Roll number is required.");
+    showFormError(form, "");
     var next = JSON.parse(JSON.stringify(data));
+    if (!Array.isArray(next.children)) next.children = [];
     if (item.id) {
       var existing = next.children.find(function (s) { return s.id === item.id; });
-      if (!existing) return;
-      existing.name = item.name.trim();
-      existing.grade = item.grade.trim();
-      existing.section = item.section.trim();
-      existing.rollNumber = item.rollNumber.trim();
-      existing.dateOfBirth = item.dateOfBirth;
+      if (!existing) return showFormError(form, "This student record is no longer available.");
+      existing.name = name;
+      existing.grade = gradeVal;
+      existing.section = sectionVal;
+      existing.rollNumber = rollNumber;
+      existing.dateOfBirth = dob || existing.dateOfBirth || "2015-05-01";
       window.PortalAdmin.clearEditing();
       return commit(next, "Student record updated.");
     }
     var newId = window.PortalStorage.makeId("student");
-    var pid = item.parentId || "parent-1";
+    var pid = item.parentId || (next.parents && next.parents[0] ? next.parents[0].id : "parent-1");
     next.children.push({
       id: newId,
       parentId: pid,
-      name: item.name.trim(),
-      grade: item.grade.trim(),
-      section: item.section.trim(),
-      rollNumber: item.rollNumber.trim(),
-      dateOfBirth: item.dateOfBirth || "2015-05-01"
+      name: name,
+      grade: gradeVal,
+      section: sectionVal,
+      rollNumber: rollNumber,
+      dateOfBirth: dob || "2015-05-01"
     });
     if (!Array.isArray(next.parentStudents)) next.parentStudents = [];
     if (pid) next.parentStudents.push({ parentId: pid, studentId: newId, relationship: item.relationship || "Guardian" });
@@ -1370,79 +1522,120 @@
 
   function saveTeacherCrud(form) {
     var item = values(form);
-    if (!String(item.name || "").trim() || !String(item.email || "").trim()) return toast("Enter teacher name and email.", "error");
+    var name = String(item.name || "").trim();
+    var email = String(item.email || "").trim().toLowerCase();
+    var specialty = String(item.subjectSpecialty || "").trim();
+    var password = String(item.password || "").trim();
+    if (!name) return showFormError(form, "Teacher full name is required.");
+    if (!email) return showFormError(form, "School email is required.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showFormError(form, "Please enter a valid email address.");
+    if (!specialty) return showFormError(form, "Subject specialty is required.");
+    if (!item.id && password.length < 4) return showFormError(form, "Account password must be at least 4 characters.");
+    if (item.id && password && password.length < 4) return showFormError(form, "New password must be at least 4 characters.");
     var next = JSON.parse(JSON.stringify(data));
     if (!Array.isArray(next.teachers)) next.teachers = [];
     if (!Array.isArray(next.users)) next.users = [];
-    var email = item.email.trim().toLowerCase();
     if (item.id) {
       var existing = next.teachers.find(function (t) { return t.id === item.id; });
-      if (!existing) return;
+      if (!existing) return showFormError(form, "This teacher record is no longer available.");
+      if (next.users.some(function (u) { return u.id !== existing.userId && String(u.email || "").toLowerCase() === email; })) {
+        return showFormError(form, "Another account already uses this email address.");
+      }
+      showFormError(form, "");
       var oldName = existing.name;
-      existing.name = item.name.trim();
+      existing.name = name;
       existing.email = email;
-      existing.subjectSpecialty = item.subjectSpecialty.trim();
-      next.classes.forEach(function (c) { if (c.teacher === oldName) c.teacher = existing.name; });
+      existing.subjectSpecialty = specialty;
+      (next.classes || []).forEach(function (c) { if (c.teacher === oldName) c.teacher = existing.name; });
       var user = next.users.find(function (u) { return u.id === existing.userId; });
       if (user) {
         user.fullName = existing.name;
         user.email = email;
-        if (item.password && item.password.trim()) user.passwordHash = window.PortalData.hashPassword(item.password.trim(), user.id);
+        if (password) user.passwordHash = window.PortalData.hashPassword(password, user.id);
       }
       window.PortalAdmin.clearEditing();
       return commit(next, "Teacher record updated.");
     }
+    if (next.users.some(function (u) { return String(u.email || "").toLowerCase() === email; })) {
+      return showFormError(form, "An account with this email address already exists.");
+    }
+    showFormError(form, "");
     var uid = window.PortalStorage.makeId("user");
     var tid = window.PortalStorage.makeId("teacher");
-    next.users.push({ id: uid, fullName: item.name.trim(), email: email, passwordHash: window.PortalData.hashPassword(item.password || "sedna123", uid), role: "teacher", createdAt: today() });
-    next.teachers.push({ id: tid, userId: uid, name: item.name.trim(), email: email, subjectSpecialty: item.subjectSpecialty.trim() });
+    next.users.push({ id: uid, fullName: name, email: email, passwordHash: window.PortalData.hashPassword(password || "sedna123", uid), role: "teacher", createdAt: today() });
+    next.teachers.push({ id: tid, userId: uid, name: name, email: email, subjectSpecialty: specialty });
     commit(next, "Teacher account created with hashed password.");
   }
 
   function saveParentCrud(form) {
     var item = values(form);
-    if (!String(item.name || "").trim() || !String(item.email || "").trim()) return toast("Enter parent name and email.", "error");
+    var name = String(item.name || "").trim();
+    var email = String(item.email || "").trim().toLowerCase();
+    var phone = String(item.phone || "").trim();
+    var password = String(item.password || "").trim();
+    if (!name) return showFormError(form, "Parent full name is required.");
+    if (!email) return showFormError(form, "Email address is required.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showFormError(form, "Please enter a valid email address.");
+    if (!phone) return showFormError(form, "Phone number is required.");
+    if (!item.id && password.length < 4) return showFormError(form, "Account password must be at least 4 characters.");
+    if (item.id && password && password.length < 4) return showFormError(form, "New password must be at least 4 characters.");
     var next = JSON.parse(JSON.stringify(data));
     if (!Array.isArray(next.parents)) next.parents = [];
     if (!Array.isArray(next.users)) next.users = [];
-    var email = item.email.trim().toLowerCase();
     if (item.id) {
       var existing = next.parents.find(function (p) { return p.id === item.id; });
-      if (!existing) return;
-      existing.name = item.name.trim();
+      if (!existing) return showFormError(form, "This parent record is no longer available.");
+      if (next.users.some(function (u) { return u.id !== existing.userId && String(u.email || "").toLowerCase() === email; })) {
+        return showFormError(form, "Another account already uses this email address.");
+      }
+      showFormError(form, "");
+      existing.name = name;
       existing.email = email;
-      existing.phone = item.phone.trim();
+      existing.phone = phone;
       if (next.parent && next.parent.id === existing.id) { next.parent.name = existing.name; next.parent.email = existing.email; next.parent.phone = existing.phone; }
       var user = next.users.find(function (u) { return u.id === existing.userId; });
       if (user) {
         user.fullName = existing.name;
         user.email = email;
-        if (item.password && item.password.trim()) user.passwordHash = window.PortalData.hashPassword(item.password.trim(), user.id);
+        if (password) user.passwordHash = window.PortalData.hashPassword(password, user.id);
       }
       window.PortalAdmin.clearEditing();
       return commit(next, "Parent account updated.");
     }
+    if (next.users.some(function (u) { return String(u.email || "").toLowerCase() === email; })) {
+      return showFormError(form, "An account with this email address already exists.");
+    }
+    showFormError(form, "");
     var uid = window.PortalStorage.makeId("user");
     var pid = window.PortalStorage.makeId("parent");
-    next.users.push({ id: uid, fullName: item.name.trim(), email: email, passwordHash: window.PortalData.hashPassword(item.password || "sedna123", uid), role: "parent", createdAt: today() });
-    next.parents.push({ id: pid, userId: uid, name: item.name.trim(), email: email, phone: item.phone.trim() });
+    next.users.push({ id: uid, fullName: name, email: email, passwordHash: window.PortalData.hashPassword(password || "sedna123", uid), role: "parent", createdAt: today() });
+    next.parents.push({ id: pid, userId: uid, name: name, email: email, phone: phone });
     commit(next, "Parent account created with hashed password.");
   }
 
   function saveClassCrud(form) {
     var item = values(form);
-    if (!String(item.className || "").trim() || !String(item.subject || "").trim()) return toast("Enter grade/class name and subject.", "error");
+    var className = String(item.className || "").trim();
+    var sectionVal = String(item.section || "").trim();
+    var academicYear = String(item.academicYear || "").trim();
+    var subjectVal = String(item.subject || "").trim();
+    var teacherVal = String(item.teacher || "").trim();
+    if (!className) return showFormError(form, "Grade / class name is required.");
+    if (!sectionVal) return showFormError(form, "Section is required.");
+    if (!subjectVal) return showFormError(form, "Subject is required.");
+    showFormError(form, "");
     var checkedIds = Array.prototype.slice.call(form.querySelectorAll('input[name="studentIds"]:checked')).map(function (cb) { return cb.value; });
     var next = JSON.parse(JSON.stringify(data));
-    var tObj = (next.teachers || []).find(function (t) { return t.name === item.teacher; });
+    if (!Array.isArray(next.classes)) next.classes = [];
+    var tObj = (next.teachers || []).find(function (t) { return t.name === teacherVal; });
     if (item.id) {
       var existing = next.classes.find(function (c) { return c.id === item.id; });
-      if (!existing) return;
-      existing.className = item.className.trim();
-      existing.section = item.section.trim();
-      existing.academicYear = item.academicYear.trim();
-      existing.subject = item.subject.trim();
-      existing.teacher = item.teacher;
+      if (!existing) return showFormError(form, "This class record is no longer available.");
+      existing.className = className;
+      existing.section = sectionVal;
+      existing.academicYear = academicYear || "2026-2027";
+      existing.subject = subjectVal;
+      existing.teacher = teacherVal;
       existing.teacherId = tObj ? tObj.id : "";
       existing.schedule = String(item.schedule || "").trim();
       existing.studentIds = checkedIds;
@@ -1452,22 +1645,23 @@
     }
     next.classes.push({
       id: window.PortalStorage.makeId("class"),
-      className: item.className.trim(),
-      section: item.section.trim(),
-      academicYear: item.academicYear.trim() || "2026-2027",
-      subject: item.subject.trim(),
+      className: className,
+      section: sectionVal,
+      academicYear: academicYear || "2026-2027",
+      subject: subjectVal,
       teacherId: tObj ? tObj.id : "",
-      teacher: item.teacher,
+      teacher: teacherVal,
       schedule: String(item.schedule || "").trim() || "Mon, Wed · 10:00 AM",
       studentId: checkedIds[0] || "",
       studentIds: checkedIds
     });
-    commit(next, "Class saved (" + item.className.trim() + ", Section " + item.section.trim() + ").");
+    commit(next, "Class saved (" + className + ", Section " + sectionVal + ").");
   }
 
   function saveParentLink(form) {
     var item = values(form);
-    if (!item.parentId || !item.studentId) return;
+    if (!item.parentId || !item.studentId) return showFormError(form, "Select both a parent account and a student.");
+    showFormError(form, "");
     var next = JSON.parse(JSON.stringify(data));
     if (!Array.isArray(next.parentStudents)) next.parentStudents = [];
     var existing = next.parentStudents.find(function (row) { return row.parentId === item.parentId && row.studentId === item.studentId; });
@@ -1476,7 +1670,7 @@
       return commit(next, "Parent-child relationship updated.");
     }
     next.parentStudents.push({ parentId: item.parentId, studentId: item.studentId, relationship: item.relationship || "Guardian" });
-    var stu = next.children.find(function (s) { return s.id === item.studentId; });
+    var stu = (next.children || []).find(function (s) { return s.id === item.studentId; });
     if (stu && !stu.parentId) stu.parentId = item.parentId;
     commit(next, "Student linked to parent account.");
   }
@@ -1539,20 +1733,27 @@
 
   function submit(event) {
     var form = event.target;
-    if (!form || !form.id) return;
-    if (form.id === "login-form") { event.preventDefault(); authenticateLogin(form); }
-    else if (form.id === "homework-form") { event.preventDefault(); saveHomework(form); }
-    else if (form.id === "attendance-form") { event.preventDefault(); saveAttendance(form); }
-    else if (form.id === "results-form") { event.preventDefault(); saveResult(form); }
-    else if (form.id === "billing-form") { event.preventDefault(); saveBilling(form); }
-    else if (form.id === "payment-form") { event.preventDefault(); savePaymentForm(form); }
-    else if (form.id === "circular-form") { event.preventDefault(); saveCircular(form); }
-    else if (form.id === "message-form") { event.preventDefault(); saveMessage(form); }
-    else if (form.id === "student-crud-form") { event.preventDefault(); saveStudentCrud(form); }
-    else if (form.id === "teacher-crud-form") { event.preventDefault(); saveTeacherCrud(form); }
-    else if (form.id === "parent-crud-form") { event.preventDefault(); saveParentCrud(form); }
-    else if (form.id === "class-crud-form") { event.preventDefault(); saveClassCrud(form); }
-    else if (form.id === "parent-link-form") { event.preventDefault(); saveParentLink(form); }
+    if (!form) return;
+    try {
+      if (form.hasAttribute("data-inline-payment-form")) { event.preventDefault(); saveInlinePayment(form); return; }
+      if (!form.id) return;
+      if (form.id === "login-form") { event.preventDefault(); authenticateLogin(form); }
+      else if (form.id === "homework-form") { event.preventDefault(); saveHomework(form); }
+      else if (form.id === "attendance-form") { event.preventDefault(); saveAttendance(form); }
+      else if (form.id === "results-form") { event.preventDefault(); saveResult(form); }
+      else if (form.id === "billing-form") { event.preventDefault(); saveBilling(form); }
+      else if (form.id === "payment-form") { event.preventDefault(); savePaymentForm(form); }
+      else if (form.id === "circular-form") { event.preventDefault(); saveCircular(form); }
+      else if (form.id === "message-form") { event.preventDefault(); saveMessage(form); }
+      else if (form.id === "student-crud-form") { event.preventDefault(); saveStudentCrud(form); }
+      else if (form.id === "teacher-crud-form") { event.preventDefault(); saveTeacherCrud(form); }
+      else if (form.id === "parent-crud-form") { event.preventDefault(); saveParentCrud(form); }
+      else if (form.id === "class-crud-form") { event.preventDefault(); saveClassCrud(form); }
+      else if (form.id === "parent-link-form") { event.preventDefault(); saveParentLink(form); }
+    } catch (err) {
+      console.error("Form submission error:", err);
+      toast("Could not save changes. Please check the form fields and try again.", "error");
+    }
   }
 
   function action(target) {
@@ -1681,7 +1882,8 @@
       if (!reset) return;
       data = reset;
       activeParentId = (data.parents && data.parents[0] && data.parents[0].id) || (data.parent && data.parent.id) || "parent-1";
-      activeTeacher = (data.teachers && data.teachers[0] && data.teachers[0].name) || "Ms. Sana Malik";
+      var firstTeacher = data.teachers && data.teachers[0];
+      activeTeacher = firstTeacher ? { id: firstTeacher.id, name: firstTeacher.name, email: firstTeacher.email } : { id: "teacher-1", name: "Ms. Sana Malik", email: "sana.malik@sedna.edu" };
       window.PortalAdmin.clearEditing();
       childId = data.children[0] ? data.children[0].id : "";
       parentPage = "dashboard";
@@ -1849,8 +2051,14 @@
   root.addEventListener("input", function (event) {
     var form = event.target && event.target.form;
     if (!form) return;
+    if (form.hasAttribute("data-inline-payment-form")) {
+      event.target.classList.remove("is-invalid");
+      return;
+    }
     if (form.id === "results-form") validateResultsForm(form, false);
-    else if (form.id === "login-form" || form.id === "circular-form" || form.id === "billing-form" || form.id === "payment-form" || form.id === "homework-form") {
+    else if (form.id === "login-form") {
+      clearLoginErrors(form);
+    } else if (form.id === "circular-form" || form.id === "billing-form" || form.id === "payment-form" || form.id === "homework-form" || form.id === "student-crud-form" || form.id === "teacher-crud-form" || form.id === "parent-crud-form" || form.id === "class-crud-form" || form.id === "parent-link-form") {
       showFormError(form, "");
     }
   });
@@ -1938,6 +2146,12 @@
       if (accountName) accountName.textContent = meta.person;
       var submitLabel = document.getElementById("login-submit-label");
       if (submitLabel) submitLabel.textContent = meta.cta;
+      clearLoginErrors(event.target.form);
+      return;
+    }
+    if (event.target.hasAttribute("data-circular-type")) {
+      var eventMetaFields = event.target.form && event.target.form.querySelector("[data-event-meta-fields]");
+      if (eventMetaFields) eventMetaFields.hidden = event.target.value !== "Event";
       return;
     }
     if (event.target.hasAttribute("data-teacher-class")) {
