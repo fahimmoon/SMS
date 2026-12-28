@@ -435,7 +435,7 @@
           </div>
           <h1 id="login-heading" class="login-title">Sign in to SEDNA</h1>
           <p class="login-description">Choose your workspace to open live school records</p>
-          <form id="login-form" novalidate>
+          <form id="login-form" method="post" novalidate>
             <div class="form-error-banner" data-form-error="login-form" role="alert" hidden></div>
             <fieldset class="role-selector"><legend class="sr-only">Select workspace role</legend>
               <label class="role-option${loginRole === "parent" ? " selected" : ""}"><input class="sr-only" type="radio" name="login-role" value="parent"${loginRole === "parent" ? " checked" : ""}><span class="role-option-icon">${window.PortalParent.icon("users", 18)}</span><span class="role-option-copy"><strong>Parent</strong><small>Attendance, homework, results, and fee challans</small></span><span class="role-check" aria-hidden="true">${window.PortalParent.icon("check", 14)}</span></label>
@@ -927,7 +927,7 @@
             <div><dt>Total billed · Paid</dt><dd>${escapeHtml(window.PortalUI.money(totalDue))} · ${escapeHtml(window.PortalUI.money(alreadyPaid))}</dd></div>
             <div><dt>Remaining balance</dt><dd><strong>${escapeHtml(window.PortalUI.money(balance))}</strong></dd></div>
           </dl>
-          <form id="payment-form" class="portal-form modal-form" novalidate style="margin-top:16px">
+          <form id="payment-form" class="portal-form modal-form" method="post" novalidate style="margin-top:16px">
             <div class="form-error-banner" data-form-error="payment-form" role="alert" hidden></div>
             <input type="hidden" name="billId" value="${escapeHtml(bill.id)}">
             <div class="field"><label for="payment-amount">Payment amount (PKR) — enter full or partial amount</label><input id="payment-amount" name="amount" type="number" min="1" max="${balance}" step="1" value="${balance}" required><small class="field-hint">Max remaining balance: ${escapeHtml(window.PortalUI.money(balance))}. Partial payment updates status to Partial.</small></div>
@@ -957,7 +957,7 @@
           return `<div class="modal-thread-item"><div><strong>${escapeHtml(msg.subject)}</strong><small>${escapeHtml(window.PortalUI.dateTime(msg.sentAt))}</small></div><p>${escapeHtml(msg.body)}</p></div>`;
         }).join("")}</div>`
         : "";
-      content = `<p class="modal-intro">Messages save to SEDNA and appear immediately in the teacher workspace</p><form id="message-form" class="portal-form modal-form"><input type="hidden" name="studentId" value="${escapeHtml(student ? student.id : "")}"><input type="hidden" name="classId" value="${escapeHtml(activeModal.classId || "")}"><input type="hidden" name="teacher" value="${escapeHtml(teacherName)}"><div class="field"><label for="message-subject">Subject</label><input id="message-subject" name="subject" type="text" maxlength="120" required value="Question about ${escapeHtml(student ? student.name : "student")}"></div><div class="field"><label for="message-body">Message</label><textarea id="message-body" name="body" maxlength="1200" required placeholder="Write your message to the class teacher"></textarea></div><div class="modal-actions"><button class="button button-secondary" type="button" data-action="close-modal">Cancel</button><button class="button button-primary" type="submit">Send message</button></div></form>${historyBlock}`;
+      content = `<p class="modal-intro">Messages save to SEDNA and appear immediately in the teacher workspace</p><form id="message-form" class="portal-form modal-form" method="post"><input type="hidden" name="studentId" value="${escapeHtml(student ? student.id : "")}"><input type="hidden" name="classId" value="${escapeHtml(activeModal.classId || "")}"><input type="hidden" name="teacher" value="${escapeHtml(teacherName)}"><div class="field"><label for="message-subject">Subject</label><input id="message-subject" name="subject" type="text" maxlength="120" required value="Question about ${escapeHtml(student ? student.name : "student")}"></div><div class="field"><label for="message-body">Message</label><textarea id="message-body" name="body" maxlength="1200" required placeholder="Write your message to the class teacher"></textarea></div><div class="modal-actions"><button class="button button-secondary" type="button" data-action="close-modal">Cancel</button><button class="button button-primary" type="submit">Send message</button></div></form>${historyBlock}`;
     } else if (activeModal.type === "help") {
       title = "Help & contact";
       content = `<p class="modal-intro">SEDNA support is available on school days, 8:00 AM–3:00 PM.</p><div class="contact-list"><p><strong>School office</strong><a href="mailto:office@sedna.edu">office@sedna.edu</a><span>+92 21 5550 1200</span></p><p><strong>Accounts office</strong><a href="mailto:accounts@sedna.edu">accounts@sedna.edu</a><span>Billing and payment questions</span></p></div><div class="modal-actions"><button class="button button-primary" type="button" data-action="close-modal">Done</button></div>`;
@@ -1171,6 +1171,7 @@
       section.hidden = section.getAttribute("data-results-history-class") !== classId;
     });
     prefillResultMarks(form);
+    validateResultsForm(form, false);
   }
 
   function prefillResultMarks(form) {
@@ -1365,6 +1366,7 @@
       return section.getAttribute("data-results-roster") === classId;
     });
     var errorCount = 0;
+    var rangeErrorCount = 0;
     if (activeRoster) {
       activeRoster.querySelectorAll("[data-result-marks]").forEach(function (marksInput) {
         var studentId = marksInput.getAttribute("data-result-marks");
@@ -1380,6 +1382,7 @@
           var num = Number(raw);
           if (!isFinite(num) || num < 0 || num > 100 || num > total) {
             invalid = true;
+            rangeErrorCount += 1;
             msg = "Error: Marks must be between 0 and " + Math.min(100, total) + " (CHECK 0..100).";
           }
         }
@@ -1389,7 +1392,7 @@
       });
     }
     var submitBtn = form.querySelector("[data-results-submit]");
-    if (submitBtn) submitBtn.disabled = errorCount > 0;
+    if (submitBtn) submitBtn.disabled = rangeErrorCount > 0;
     showFormError(form, errorCount > 0 ? "Please fix " + errorCount + " validation error" + (errorCount === 1 ? "" : "s") + " before saving." : "");
     return errorCount === 0;
   }
@@ -1551,9 +1554,12 @@
     if (!gradeVal) return showFormError(form, "Grade is required.");
     if (!sectionVal) return showFormError(form, "Section is required.");
     if (!rollNumber) return showFormError(form, "Roll number is required.");
-    showFormError(form, "");
     var next = JSON.parse(JSON.stringify(data));
     if (!Array.isArray(next.children)) next.children = [];
+    if (next.children.some(function (s) { return s.id !== item.id && String(s.rollNumber || "").trim().toLowerCase() === rollNumber.toLowerCase(); })) {
+      return showFormError(form, "Another student already uses roll number " + rollNumber + ".");
+    }
+    showFormError(form, "");
     if (item.id) {
       var existing = next.children.find(function (s) { return s.id === item.id; });
       if (!existing) return showFormError(form, "This student record is no longer available.");
@@ -1815,23 +1821,30 @@
 
   function submit(event) {
     var form = event.target;
-    if (!form) return;
+    if (!form || form.tagName !== "FORM") return;
+    var isPortalForm = form.hasAttribute("data-inline-payment-form") || [
+      "login-form", "homework-form", "attendance-form", "results-form",
+      "billing-form", "payment-form", "circular-form", "message-form",
+      "student-crud-form", "teacher-crud-form", "parent-crud-form",
+      "class-crud-form", "parent-link-form"
+    ].indexOf(form.id) !== -1;
+    if (!isPortalForm) return;
+    event.preventDefault();
     try {
-      if (form.hasAttribute("data-inline-payment-form")) { event.preventDefault(); saveInlinePayment(form); return; }
-      if (!form.id) return;
-      if (form.id === "login-form") { event.preventDefault(); authenticateLogin(form); }
-      else if (form.id === "homework-form") { event.preventDefault(); saveHomework(form); }
-      else if (form.id === "attendance-form") { event.preventDefault(); saveAttendance(form); }
-      else if (form.id === "results-form") { event.preventDefault(); saveResult(form); }
-      else if (form.id === "billing-form") { event.preventDefault(); saveBilling(form); }
-      else if (form.id === "payment-form") { event.preventDefault(); savePaymentForm(form); }
-      else if (form.id === "circular-form") { event.preventDefault(); saveCircular(form); }
-      else if (form.id === "message-form") { event.preventDefault(); saveMessage(form); }
-      else if (form.id === "student-crud-form") { event.preventDefault(); saveStudentCrud(form); }
-      else if (form.id === "teacher-crud-form") { event.preventDefault(); saveTeacherCrud(form); }
-      else if (form.id === "parent-crud-form") { event.preventDefault(); saveParentCrud(form); }
-      else if (form.id === "class-crud-form") { event.preventDefault(); saveClassCrud(form); }
-      else if (form.id === "parent-link-form") { event.preventDefault(); saveParentLink(form); }
+      if (form.hasAttribute("data-inline-payment-form")) { saveInlinePayment(form); return; }
+      if (form.id === "login-form") { authenticateLogin(form); }
+      else if (form.id === "homework-form") { saveHomework(form); }
+      else if (form.id === "attendance-form") { saveAttendance(form); }
+      else if (form.id === "results-form") { saveResult(form); }
+      else if (form.id === "billing-form") { saveBilling(form); }
+      else if (form.id === "payment-form") { savePaymentForm(form); }
+      else if (form.id === "circular-form") { saveCircular(form); }
+      else if (form.id === "message-form") { saveMessage(form); }
+      else if (form.id === "student-crud-form") { saveStudentCrud(form); }
+      else if (form.id === "teacher-crud-form") { saveTeacherCrud(form); }
+      else if (form.id === "parent-crud-form") { saveParentCrud(form); }
+      else if (form.id === "class-crud-form") { saveClassCrud(form); }
+      else if (form.id === "parent-link-form") { saveParentLink(form); }
     } catch (err) {
       console.error("Form submission error:", err);
       toast("Could not save changes. Please check the form fields and try again.", "error");
@@ -2071,8 +2084,19 @@
     }
   }
 
-  root.addEventListener("submit", submit);
+  document.addEventListener("submit", submit);
+  root.addEventListener("pointerout", function (event) {
+    var tipTrigger = event.target && event.target.closest ? event.target.closest(".admin-side-link, .nav-link, .sidebar-action, .staff-chip") : null;
+    if (!tipTrigger) return;
+    if (event.relatedTarget && tipTrigger.contains(event.relatedTarget)) return;
+    tipTrigger.classList.remove("tooltip-dismissed");
+  });
   root.addEventListener("click", function (event) {
+    var clickedTip = event.target && event.target.closest ? event.target.closest(".admin-side-link, .nav-link, .sidebar-action, .staff-chip") : null;
+    if (clickedTip) {
+      clickedTip.classList.add("tooltip-dismissed");
+      if (typeof clickedTip.blur === "function") clickedTip.blur();
+    }
     if (event.target.closest("[data-account-toggle]")) {
       var menu = document.querySelector("[data-account-menu]");
       if (menu) {

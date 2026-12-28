@@ -737,6 +737,14 @@ textarea:focus-visible, [tabindex="0"]:focus-visible {
 }
 .sidebar-action:hover, .sidebar-action:focus-visible { color: var(--color-foreground); background: var(--color-muted); border-color: var(--color-border); }
 .sidebar-action:hover > span, .sidebar-action:focus-visible > span { opacity: 1; visibility: visible; transform: translate3d(0, -50%, 0); }
+.admin-side-link.tooltip-dismissed > span:last-child,
+.nav-link.tooltip-dismissed > span,
+.sidebar-action.tooltip-dismissed > span,
+.staff-chip.tooltip-dismissed > span:last-child {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
 .sidebar-footer > span:last-child:not(.school-dot) { display: none; }
 .sidebar-footer:hover > span:last-child:not(.school-dot), .sidebar-footer:focus-within > span:last-child:not(.school-dot) { position: absolute; z-index: 20; left: calc(100% + 12px); display: block; width: max-content; padding: 8px 10px; color: #ffffff; background: var(--color-primary-hover); border: 1px solid var(--color-primary); border-radius: 8px; box-shadow: var(--shadow-popover); }
 .school-dot, .sync-dot { width: 9px; height: 9px; flex: 0 0 auto; background: #15803d; border-radius: 50%; }
@@ -1347,8 +1355,9 @@ input.is-invalid, select.is-invalid, textarea.is-invalid { border-color: var(--c
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .form-grid-wide { grid-column: 1 / -1; }
 .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); justify-content: flex-start; padding-top: var(--space-2); }
-.admin-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-4); }
+.admin-form-grid { display: grid; grid-template-columns: 1fr; align-items: start; gap: var(--space-4); }
 .admin-form-grid .portal-form { max-width: none; }
+.admin-form-grid table th, .admin-form-grid table td { min-width: 0; padding: 0.75rem 0.85rem; }
 .admin-communication-grid { grid-template-columns: 1fr; }
 .admin-finance-grid { grid-template-columns: 1fr; }
 .circulars-table { width: 100%; }
