@@ -1553,15 +1553,16 @@
     if (!name) return showFormError(form, "Student full name is required.");
     if (!gradeVal) return showFormError(form, "Grade is required.");
     if (!sectionVal) return showFormError(form, "Section is required.");
+    var editId = String(item.recordId || item.id || "").trim();
     if (!rollNumber) return showFormError(form, "Roll number is required.");
     var next = JSON.parse(JSON.stringify(data));
     if (!Array.isArray(next.children)) next.children = [];
-    if (next.children.some(function (s) { return s.id !== item.id && String(s.rollNumber || "").trim().toLowerCase() === rollNumber.toLowerCase(); })) {
+    if (next.children.some(function (s) { return s.id !== editId && String(s.rollNumber || "").trim().toLowerCase() === rollNumber.toLowerCase(); })) {
       return showFormError(form, "Another student already uses roll number " + rollNumber + ".");
     }
     showFormError(form, "");
-    if (item.id) {
-      var existing = next.children.find(function (s) { return s.id === item.id; });
+    if (editId) {
+      var existing = next.children.find(function (s) { return s.id === editId; });
       if (!existing) return showFormError(form, "This student record is no longer available.");
       existing.name = name;
       existing.grade = gradeVal;
@@ -1606,17 +1607,18 @@
     var email = String(item.email || "").trim().toLowerCase();
     var specialty = String(item.subjectSpecialty || "").trim();
     var password = String(item.password || "").trim();
+    var editId = String(item.recordId || item.id || "").trim();
     if (!name) return showFormError(form, "Teacher full name is required.");
     if (!email) return showFormError(form, "School email is required.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showFormError(form, "Please enter a valid email address.");
     if (!specialty) return showFormError(form, "Subject specialty is required.");
-    if (!item.id && password.length < 4) return showFormError(form, "Account password must be at least 4 characters.");
-    if (item.id && password && password.length < 4) return showFormError(form, "New password must be at least 4 characters.");
+    if (!editId && password.length < 4) return showFormError(form, "Account password must be at least 4 characters.");
+    if (editId && password && password.length < 4) return showFormError(form, "New password must be at least 4 characters.");
     var next = JSON.parse(JSON.stringify(data));
     if (!Array.isArray(next.teachers)) next.teachers = [];
     if (!Array.isArray(next.users)) next.users = [];
-    if (item.id) {
-      var existing = next.teachers.find(function (t) { return t.id === item.id; });
+    if (editId) {
+      var existing = next.teachers.find(function (t) { return t.id === editId; });
       if (!existing) return showFormError(form, "This teacher record is no longer available.");
       if (next.users.some(function (u) { return u.id !== existing.userId && String(u.email || "").toLowerCase() === email; })) {
         return showFormError(form, "Another account already uses this email address.");
@@ -1653,17 +1655,18 @@
     var email = String(item.email || "").trim().toLowerCase();
     var phone = String(item.phone || "").trim();
     var password = String(item.password || "").trim();
+    var editId = String(item.recordId || item.id || "").trim();
     if (!name) return showFormError(form, "Parent full name is required.");
     if (!email) return showFormError(form, "Email address is required.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showFormError(form, "Please enter a valid email address.");
     if (!phone) return showFormError(form, "Phone number is required.");
-    if (!item.id && password.length < 4) return showFormError(form, "Account password must be at least 4 characters.");
-    if (item.id && password && password.length < 4) return showFormError(form, "New password must be at least 4 characters.");
+    if (!editId && password.length < 4) return showFormError(form, "Account password must be at least 4 characters.");
+    if (editId && password && password.length < 4) return showFormError(form, "New password must be at least 4 characters.");
     var next = JSON.parse(JSON.stringify(data));
     if (!Array.isArray(next.parents)) next.parents = [];
     if (!Array.isArray(next.users)) next.users = [];
-    if (item.id) {
-      var existing = next.parents.find(function (p) { return p.id === item.id; });
+    if (editId) {
+      var existing = next.parents.find(function (p) { return p.id === editId; });
       if (!existing) return showFormError(form, "This parent record is no longer available.");
       if (next.users.some(function (u) { return u.id !== existing.userId && String(u.email || "").toLowerCase() === email; })) {
         return showFormError(form, "Another account already uses this email address.");
@@ -1705,11 +1708,12 @@
     if (!subjectVal) return showFormError(form, "Subject is required.");
     showFormError(form, "");
     var checkedIds = Array.prototype.slice.call(form.querySelectorAll('input[name="studentIds"]:checked')).map(function (cb) { return cb.value; });
+    var editId = String(item.recordId || item.id || "").trim();
     var next = JSON.parse(JSON.stringify(data));
     if (!Array.isArray(next.classes)) next.classes = [];
     var tObj = (next.teachers || []).find(function (t) { return t.name === teacherVal; });
-    if (item.id) {
-      var existing = next.classes.find(function (c) { return c.id === item.id; });
+    if (editId) {
+      var existing = next.classes.find(function (c) { return c.id === editId; });
       if (!existing) return showFormError(form, "This class record is no longer available.");
       existing.className = className;
       existing.section = sectionVal;
@@ -1822,29 +1826,30 @@
   function submit(event) {
     var form = event.target;
     if (!form || form.tagName !== "FORM") return;
+    var formId = form.getAttribute ? (form.getAttribute("id") || "") : "";
     var isPortalForm = form.hasAttribute("data-inline-payment-form") || [
       "login-form", "homework-form", "attendance-form", "results-form",
       "billing-form", "payment-form", "circular-form", "message-form",
       "student-crud-form", "teacher-crud-form", "parent-crud-form",
       "class-crud-form", "parent-link-form"
-    ].indexOf(form.id) !== -1;
+    ].indexOf(formId) !== -1;
     if (!isPortalForm) return;
     event.preventDefault();
     try {
       if (form.hasAttribute("data-inline-payment-form")) { saveInlinePayment(form); return; }
-      if (form.id === "login-form") { authenticateLogin(form); }
-      else if (form.id === "homework-form") { saveHomework(form); }
-      else if (form.id === "attendance-form") { saveAttendance(form); }
-      else if (form.id === "results-form") { saveResult(form); }
-      else if (form.id === "billing-form") { saveBilling(form); }
-      else if (form.id === "payment-form") { savePaymentForm(form); }
-      else if (form.id === "circular-form") { saveCircular(form); }
-      else if (form.id === "message-form") { saveMessage(form); }
-      else if (form.id === "student-crud-form") { saveStudentCrud(form); }
-      else if (form.id === "teacher-crud-form") { saveTeacherCrud(form); }
-      else if (form.id === "parent-crud-form") { saveParentCrud(form); }
-      else if (form.id === "class-crud-form") { saveClassCrud(form); }
-      else if (form.id === "parent-link-form") { saveParentLink(form); }
+      if (formId === "login-form") { authenticateLogin(form); }
+      else if (formId === "homework-form") { saveHomework(form); }
+      else if (formId === "attendance-form") { saveAttendance(form); }
+      else if (formId === "results-form") { saveResult(form); }
+      else if (formId === "billing-form") { saveBilling(form); }
+      else if (formId === "payment-form") { savePaymentForm(form); }
+      else if (formId === "circular-form") { saveCircular(form); }
+      else if (formId === "message-form") { saveMessage(form); }
+      else if (formId === "student-crud-form") { saveStudentCrud(form); }
+      else if (formId === "teacher-crud-form") { saveTeacherCrud(form); }
+      else if (formId === "parent-crud-form") { saveParentCrud(form); }
+      else if (formId === "class-crud-form") { saveClassCrud(form); }
+      else if (formId === "parent-link-form") { saveParentLink(form); }
     } catch (err) {
       console.error("Form submission error:", err);
       toast("Could not save changes. Please check the form fields and try again.", "error");
@@ -2184,14 +2189,15 @@
   root.addEventListener("input", function (event) {
     var form = event.target && event.target.form;
     if (!form) return;
+    var formId = form.getAttribute ? (form.getAttribute("id") || "") : "";
     if (form.hasAttribute("data-inline-payment-form")) {
       event.target.classList.remove("is-invalid");
       return;
     }
-    if (form.id === "results-form") validateResultsForm(form, false);
-    else if (form.id === "login-form") {
+    if (formId === "results-form") validateResultsForm(form, false);
+    else if (formId === "login-form") {
       clearLoginErrors(form);
-    } else if (form.id === "circular-form" || form.id === "billing-form" || form.id === "payment-form" || form.id === "homework-form" || form.id === "student-crud-form" || form.id === "teacher-crud-form" || form.id === "parent-crud-form" || form.id === "class-crud-form" || form.id === "parent-link-form") {
+    } else if (formId === "circular-form" || formId === "billing-form" || formId === "payment-form" || formId === "homework-form" || formId === "student-crud-form" || formId === "teacher-crud-form" || formId === "parent-crud-form" || formId === "class-crud-form" || formId === "parent-link-form") {
       showFormError(form, "");
     }
   });
